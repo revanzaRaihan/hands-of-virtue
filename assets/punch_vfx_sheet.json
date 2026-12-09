@@ -1,0 +1,22 @@
+{
+  "image": "punch_vfx_sheet.png",
+  "frame_width": 96,
+  "frame_height": 96,
+  "animations": {
+    "whiff": {
+      "row": 0,
+      "frames": 6,
+      "fps": 24
+    },
+    "hit": {
+      "row": 1,
+      "frames": 6,
+      "fps": 22
+    },
+    "kill": {
+      "row": 2,
+      "frames": 6,
+      "fps": 18
+    }
+  }
+}

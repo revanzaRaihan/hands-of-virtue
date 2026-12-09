@@ -1,0 +1,22 @@
+{
+  "image": "cloud_shadows_sheet.png",
+  "frame_width": 256,
+  "frame_height": 160,
+  "variants": {
+    "small": {
+      "row": 0,
+      "frames": 8,
+      "fps": 6
+    },
+    "medium": {
+      "row": 1,
+      "frames": 8,
+      "fps": 5
+    },
+    "large": {
+      "row": 2,
+      "frames": 8,
+      "fps": 4
+    }
+  }
+}

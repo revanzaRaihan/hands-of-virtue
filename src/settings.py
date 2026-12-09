@@ -1,0 +1,36 @@
+import os
+
+ASSETS_DIR = os.path.join(os.path.dirname(__file__), "..", "assets")
+
+WIDTH = 1280
+HEIGHT = 720
+FPS = 60
+
+# UI & Round
+FONT_SIZE = 16
+ROUND_DURATION = 60.0
+STATUE_SPEED = 2.6
+
+# Colors
+BG_COLOR = (22, 24, 30)
+ARENA_COLOR = (30, 34, 43)
+ARENA_BORDER = (70, 78, 95)
+STATUE_COLOR = (160, 165, 175)
+STATUE_HIT_COLOR = (255, 255, 255)
+TEXT_COLOR = (240, 240, 245)
+GOLD_COLOR = (255, 210, 70)
+HP_BG_COLOR = (60, 30, 35)
+HP_FILL_COLOR = (225, 70, 80)
+TIMER_WARN_COLOR = (255, 90, 90)
+PASS_COLOR = (130, 225, 145)
+FAIL_COLOR = (235, 75, 85)
+
+# Base Scaling
+BASE_HP = 10
+HP_SCALE = 1.4
+BASE_REWARD = 5
+REWARD_SCALE = 1.25
+
+# Bill Scaling
+BASE_BILL = 25
+BILL_SCALE = 1.6
