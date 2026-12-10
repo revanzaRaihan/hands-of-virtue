@@ -59,8 +59,9 @@ PROLOGUE_SLIDES = [
         "mote_color": (238, 128, 72),
         "zoom_start": 1.12,
         "zoom_end": 1.01,
-        "pan_start": (0.50, 0.42),
-        "pan_end": (0.50, 0.55),
+        "pan_start": (0.50, 0.44),
+        "pan_end": (0.50, 0.50),
+        "lift_y": (0.0, 185.0),
         "flash_color": (190, 48, 36),
         "shake_strength": 7.5,
         "sfx": "bill_failed",
@@ -76,9 +77,10 @@ PROLOGUE_SLIDES = [
         "accent": (246, 206, 118),
         "mote_color": (248, 212, 122),
         "zoom_start": 1.00,
-        "zoom_end": 1.09,
-        "pan_start": (0.50, 0.46),
-        "pan_end": (0.50, 0.58),
+        "zoom_end": 1.06,
+        "pan_start": (0.50, 0.50),
+        "pan_end": (0.50, 0.54),
+        "lift_y": (115.0, 130.0),
         "flash_color": None,
         "shake_strength": 0.0,
         "sfx": None,
@@ -141,6 +143,8 @@ class PrologueCutscene:
         self.l_timer = 0.0
         self._step_timer = 0.0
         self.scroll_anim = 0.0
+        self.slide_scroll_anim = 0.0
+        self.slide_lift_y = 0.0
         self.hand_wake_t = 0.0
 
         self.skip_rect = pygame.Rect(WIDTH - 134, 16, 118, 32) if pygame is not None else None
@@ -282,6 +286,8 @@ class PrologueCutscene:
         self.l_timer = 0.0
         self._step_timer = 0.0
         self.scroll_anim = 0.0
+        self.slide_scroll_anim = 0.0
+        self.slide_lift_y = self._target_slide_lift(0, 0)
         self.hand_wake_t = 0.0
         self.skip_hovered = False
         self._prev_skip_hovered = False
@@ -289,6 +295,12 @@ class PrologueCutscene:
         audio.set_bgm_duck(0.82)
         audio.play_bgm("gameover", fade_sec=1.2)
         self._trigger_slide_fx(0)
+
+    def _target_slide_lift(self, slide_idx, line_idx):
+        lifts = PROLOGUE_SLIDES[slide_idx].get("lift_y")
+        if not lifts:
+            return 0.0
+        return float(lifts[min(line_idx, len(lifts) - 1)])
 
     def _trigger_slide_fx(self, idx):
         slide = PROLOGUE_SLIDES[idx]
@@ -321,11 +333,13 @@ class PrologueCutscene:
         """Advance typewriter text or transition to the next line/scene."""
         if self.state == "SLIDE_FADE_IN":
             self.fade_alpha = 0.0
+            self.slide_scroll_anim = 1.0
             self.state = "SLIDE_SHOW"
             self.state_timer = 0.0
             return "CLICK"
 
         if self.state == "SLIDE_SHOW":
+            self.slide_scroll_anim = 1.0
             cur_line = self.current_line_text()
             if self.shown_chars < len(cur_line):
                 self.shown_chars = float(len(cur_line))
@@ -414,19 +428,31 @@ class PrologueCutscene:
 
         if self.state in ("SLIDE_FADE_IN", "SLIDE_SHOW", "SLIDE_FADE_OUT"):
             self.slide_elapsed += dt_c
+            target_lift = self._target_slide_lift(self.slide_idx, self.line_idx)
+            self.slide_lift_y += (target_lift - self.slide_lift_y) * min(1.0, dt_c * 4.5)
 
         if self.state == "SLIDE_FADE_IN":
             self.fade_alpha = max(0.0, self.fade_alpha - dt_c * 240.0)
+            if self.fade_alpha <= 140.0:
+                if self.slide_scroll_anim == 0.0:
+                    audio.play("scroll_open")
+                self.slide_scroll_anim = min(1.0, self.slide_scroll_anim + dt_c * 3.0)
             if self.fade_alpha <= 0.0:
                 self.state = "SLIDE_SHOW"
                 self.state_timer = 0.0
 
         elif self.state == "SLIDE_SHOW":
-            cur_line = self.current_line_text()
-            if self.shown_chars < len(cur_line):
-                self.shown_chars = min(float(len(cur_line)), self.shown_chars + self.type_speed * dt_c)
+            if self.slide_scroll_anim < 1.0:
+                self.slide_scroll_anim = min(1.0, self.slide_scroll_anim + dt_c * 3.0)
+            if self.slide_scroll_anim >= 0.85:
+                cur_line = self.current_line_text()
+                if self.shown_chars < len(cur_line):
+                    self.shown_chars = min(float(len(cur_line)), self.shown_chars + self.type_speed * dt_c)
 
         elif self.state == "SLIDE_FADE_OUT":
+            if self.slide_scroll_anim == 1.0:
+                audio.play("scroll_close")
+            self.slide_scroll_anim = max(0.0, self.slide_scroll_anim - dt_c * 3.4)
             is_last_slide = self.slide_idx >= len(PROLOGUE_SLIDES) - 1
             fade_speed = 160.0 if is_last_slide else 280.0
             self.fade_alpha = min(255.0, self.fade_alpha + dt_c * fade_speed)
@@ -437,6 +463,8 @@ class PrologueCutscene:
                     self.shown_chars = 0.0
                     self._prev_shown_int = 0
                     self.slide_elapsed = 0.0
+                    self.slide_scroll_anim = 0.0
+                    self.slide_lift_y = self._target_slide_lift(self.slide_idx, 0)
                     self.state = "SLIDE_FADE_IN"
                     self.state_timer = 0.0
                     self._trigger_slide_fx(self.slide_idx)
@@ -560,88 +588,23 @@ class PrologueCutscene:
         if self.state == "FADE_TO_GAME":
             return
         rect = self.skip_rect
-        pygame.draw.rect(screen, (8, 6, 10), rect.inflate(4, 4), border_radius=5)
+        pygame.draw.rect(screen, (14, 10, 10), rect.inflate(4, 4), border_radius=6)
         surf = pygame.Surface((rect.w, rect.h), pygame.SRCALPHA)
-        bg = (64, 48, 40, 232) if self.skip_hovered else (24, 18, 22, 205)
-        pygame.draw.rect(surf, bg, (0, 0, rect.w, rect.h), border_radius=4)
+        bg = (72, 48, 34, 236) if self.skip_hovered else (38, 26, 20, 222)
+        pygame.draw.rect(surf, bg, (0, 0, rect.w, rect.h), border_radius=5)
+        pygame.draw.line(surf, (112, 82, 58, 160), (4, 3), (rect.w - 5, 3), 2)
         screen.blit(surf, rect.topleft)
-        border = GOLD_COLOR if self.skip_hovered else (142, 126, 106)
-        pygame.draw.rect(screen, border, rect, width=2, border_radius=4)
+        border = GOLD_COLOR if self.skip_hovered else (186, 148, 82)
+        pygame.draw.rect(screen, border, rect, width=2, border_radius=5)
 
-        col = GOLD_COLOR if self.skip_hovered else (228, 220, 206)
+        col = GOLD_COLOR if self.skip_hovered else (242, 226, 194)
         lbl = self.small_font.render("SKIP  [ESC]", True, col)
         screen.blit(lbl, (rect.centerx - lbl.get_width() // 2, rect.centery - lbl.get_height() // 2 + 1))
 
-    def _draw_slide_act(self, screen):
-        slide = PROLOGUE_SLIDES[self.slide_idx]
-        img = self.slide_images[slide["id"]]
-
-        # Smooth Ken Burns drift
-        t_kb = min(1.0, self.slide_elapsed / 9.5)
-        eased = t_kb * (2.0 - t_kb)
-        zoom = slide["zoom_start"] + (slide["zoom_end"] - slide["zoom_start"]) * eased
-        px = slide["pan_start"][0] + (slide["pan_end"][0] - slide["pan_start"][0]) * eased
-        py = slide["pan_start"][1] + (slide["pan_end"][1] - slide["pan_start"][1]) * eased
-
-        cx, cy, cw, ch = compute_ken_burns_crop(WIDTH, HEIGHT, zoom, px, py)
-        sub = img.subsurface((cx, cy, cw, ch))
-        scaled = pygame.transform.smoothscale(sub, (WIDTH, HEIGHT))
-
-        ox, oy = 0, 0
-        if self.shake_timer > 0.0:
-            amp = self.shake_strength * (self.shake_timer / 0.42)
-            ox = int(math.sin(self.time * 62.0) * amp)
-            oy = int(math.cos(self.time * 54.0) * amp * 0.7)
-
-        screen.fill((6, 5, 8))
-        screen.blit(scaled, (ox, oy))
-
-        # Drifting atmospheric motes / embers
-        m_col = slide["mote_color"]
-        for m in self.motes:
-            pygame.draw.rect(screen, m_col, (int(m["x"]), int(m["y"]), m["size"], m["size"]))
-
-        screen.blit(self.vignette, (0, 0))
-
-        # Cinematic letterbox bars
-        top_bar = 48
-        bot_bar = 136
-        pygame.draw.rect(screen, (8, 6, 10), (0, 0, WIDTH, top_bar))
-        pygame.draw.rect(screen, (8, 6, 10), (0, HEIGHT - bot_bar, WIDTH, bot_bar))
-        pygame.draw.line(screen, (68, 54, 46), (0, top_bar), (WIDTH, top_bar), 1)
-        pygame.draw.line(screen, (88, 70, 52), (0, HEIGHT - bot_bar), (WIDTH, HEIGHT - bot_bar), 2)
-
-        # Chapter tag in top letterbox
-        chap = self.title_font.render(f"PROLOGUE   —   {slide['title']}", True, slide["accent"])
-        screen.blit(chap, (28, (top_bar - chap.get_height()) // 2 + 1))
-
-        # Narrator subtitle text in bottom letterbox
-        cur_line = self.current_line_text()
-        visible = cur_line[: int(self.shown_chars)]
-        y = HEIGHT - bot_bar + 26
-        for line in self._wrap_text(self.dialog_font, visible, WIDTH - 180):
-            shad = self.dialog_font.render(line, True, (4, 3, 6))
-            txt = self.dialog_font.render(line, True, (242, 234, 218))
-            lx = WIDTH // 2 - txt.get_width() // 2
-            screen.blit(shad, (lx + 2, y + 2))
-            screen.blit(txt, (lx, y))
-            y += 30
-
-        if self.state == "SLIDE_SHOW" and self.shown_chars >= len(cur_line):
-            pulse = 150 + int(math.sin(self.time * 5.0) * 85)
-            prompt = self.small_font.render("[ Click / Space ]", True, GOLD_COLOR)
-            prompt.set_alpha(pulse)
-            screen.blit(prompt, (WIDTH - prompt.get_width() - 32, HEIGHT - 34))
-
-        if self.flash_alpha > 2.0:
-            fl = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-            fl.fill((*self.flash_color, int(min(255.0, self.flash_alpha))))
-            screen.blit(fl, (0, 0))
-
-    def _draw_bedroom_scroll(self, screen):
-        if self.scroll_anim <= 0.01:
+    def _draw_scroll_bar(self, screen, anim, tag_label, tag_bg, cur_line, show_text, show_prompt):
+        if anim <= 0.01:
             return
-        eased = 1.0 - (1.0 - self.scroll_anim) ** 3
+        eased = 1.0 - (1.0 - anim) ** 3
 
         lw = self.scroll_left.get_width()
         rw = self.scroll_right.get_width()
@@ -659,20 +622,20 @@ class PrologueCutscene:
         screen.blit(self.scroll_left, (sx, sy))
         screen.blit(self.scroll_right, (sx + lw + inner_w, sy))
 
-        if self.scroll_anim < 0.85 or self.state != "BED_DIALOGUE":
+        if anim < 0.85 or not show_text:
             return
 
         inner_x = sx + lw + 8
         inner_r = sx + lw + inner_w - 8
 
-        tag = pygame.Rect(inner_x, sy - 10, 82, 24)
+        name_surf = self.name_font.render(tag_label, True, (255, 244, 220))
+        tag_w = max(82, name_surf.get_width() + 26)
+        tag = pygame.Rect(inner_x, sy - 10, tag_w, 24)
         pygame.draw.rect(screen, (36, 18, 12), tag.inflate(4, 4), border_radius=3)
-        pygame.draw.rect(screen, (132, 56, 42), tag, border_radius=2)
+        pygame.draw.rect(screen, tag_bg, tag, border_radius=2)
         pygame.draw.rect(screen, (226, 186, 118), tag, width=2, border_radius=2)
-        name_surf = self.name_font.render("LADY", True, (255, 244, 220))
         screen.blit(name_surf, (tag.centerx - name_surf.get_width() // 2, tag.centery - name_surf.get_height() // 2))
 
-        cur_line = BEDROOM_LINES[self.line_idx]
         visible = cur_line[: int(self.shown_chars)]
         y = sy + 40
         for line in self._wrap_text(self.dialog_font, visible, inner_w - 26):
@@ -680,11 +643,80 @@ class PrologueCutscene:
             screen.blit(text_surf, (inner_x + 4, y))
             y += 26
 
-        if self.shown_chars >= len(cur_line):
+        if show_prompt and self.shown_chars >= len(cur_line):
             pulse = 155 + int(math.sin(self.time * 5.0) * 80)
             prompt = self.small_font.render("[ Click / Space ]", True, (118, 72, 36))
             prompt.set_alpha(pulse)
             screen.blit(prompt, (inner_r - prompt.get_width() - 6, sy + sh - 34))
+
+    def _draw_slide_act(self, screen):
+        slide = PROLOGUE_SLIDES[self.slide_idx]
+        img = self.slide_images[slide["id"]]
+
+        # Full-bleed smooth Ken Burns drift (no black letterbox bars)
+        t_kb = min(1.0, self.slide_elapsed / 9.5)
+        eased = t_kb * (2.0 - t_kb)
+        zoom = slide["zoom_start"] + (slide["zoom_end"] - slide["zoom_start"]) * eased
+        px = slide["pan_start"][0] + (slide["pan_end"][0] - slide["pan_start"][0]) * eased
+        py = slide["pan_start"][1] + (slide["pan_end"][1] - slide["pan_start"][1]) * eased
+
+        cx, cy, cw, ch = compute_ken_burns_crop(WIDTH, HEIGHT, zoom, px, py)
+        sub = img.subsurface((cx, cy, cw, ch))
+        scaled = pygame.transform.smoothscale(sub, (WIDTH, HEIGHT))
+
+        ox, oy = 0, 0
+        if self.shake_timer > 0.0:
+            amp = self.shake_strength * (self.shake_timer / 0.42)
+            ox = int(math.sin(self.time * 62.0) * amp)
+            oy = int(math.cos(self.time * 54.0) * amp * 0.7)
+
+        lift = int(round(self.slide_lift_y))
+        screen.fill((6, 5, 8))
+        screen.blit(scaled, (ox, oy - lift))
+        if lift > 0:
+            # Seamlessly extend the dark lower ground strip behind the parchment scroll
+            strip_h = 18
+            bottom_strip = scaled.subsurface((0, HEIGHT - strip_h, WIDTH, strip_h))
+            ext = pygame.transform.smoothscale(bottom_strip, (WIDTH, lift + 4))
+            screen.blit(ext, (ox, oy + HEIGHT - lift))
+            shade = pygame.Surface((WIDTH, lift + 12), pygame.SRCALPHA)
+            shade.fill((6, 5, 8, 120))
+            screen.blit(shade, (0, HEIGHT - lift - 8))
+
+        # Drifting atmospheric motes / embers
+        m_col = slide["mote_color"]
+        for m in self.motes:
+            pygame.draw.rect(screen, m_col, (int(m["x"]), int(m["y"]), m["size"], m["size"]))
+
+        screen.blit(self.vignette, (0, 0))
+
+        if self.flash_alpha > 2.0:
+            fl = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+            fl.fill((*self.flash_color, int(min(255.0, self.flash_alpha))))
+            screen.blit(fl, (0, 0))
+
+        cur_line = self.current_line_text()
+        self._draw_scroll_bar(
+            screen,
+            anim=self.slide_scroll_anim,
+            tag_label=slide["title"],
+            tag_bg=(76, 44, 34),
+            cur_line=cur_line,
+            show_text=(self.state == "SLIDE_SHOW"),
+            show_prompt=(self.state == "SLIDE_SHOW"),
+        )
+
+    def _draw_bedroom_scroll(self, screen):
+        cur_line = BEDROOM_LINES[self.line_idx] if self.line_idx < len(BEDROOM_LINES) else ""
+        self._draw_scroll_bar(
+            screen,
+            anim=self.scroll_anim,
+            tag_label="LADY",
+            tag_bg=(132, 56, 42),
+            cur_line=cur_line,
+            show_text=(self.state == "BED_DIALOGUE"),
+            show_prompt=(self.state == "BED_DIALOGUE"),
+        )
 
     def _draw_bedroom_act(self, screen):
         self.scene_surf.blit(self.bedroom_bg, (0, 0))
