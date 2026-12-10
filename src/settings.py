@@ -41,7 +41,7 @@ SHINY_SPEED_MULT = 1.18
 SHINY_REWARD_MULT = 3.2
 
 # Bill Scaling (gentle early climb, steeper Royal Audit escalation from Day 7+)
-BASE_BILL = 46
+BASE_BILL = 40
 BILL_SCALE = 1.40
 BILL_LATE_SCALE = 1.62
 BILL_LATE_DAY = 6
