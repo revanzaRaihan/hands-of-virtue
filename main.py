@@ -238,7 +238,7 @@ def main():
         audio.play_bgm("title", fade_sec=0.6)
 
     def execute_punch(pos, is_rapid=False):
-        rapid_rate = skill_tree.get_rapid_punch_rate() if is_rapid else 0.0
+        rapid_rate = skill_tree.get_rapid_punch_rate()
         jitter = (random.randint(-5, 5), random.randint(-5, 5)) if is_rapid else (0, 0)
         hand.punch(rapid_rate=rapid_rate, flurry_jitter=jitter)
 
@@ -560,10 +560,17 @@ def main():
                 hud_any_hovered = hud_settings_hovered or hud_skip_hovered
                 hand.set_mode("ui" if (hud_any_hovered or not is_combat_intro) else "combat")
                 impact_r = skill_tree.get_impact_radius() if is_combat_intro else 0
+                rapid_rate_intro = skill_tree.get_rapid_punch_rate() if is_combat_intro else 0.0
                 hovering_mob = is_combat_intro and not hud_any_hovered and any(
                     m.is_clicked(mouse_pos, bonus_radius=impact_r) for m in mobs
                 )
-                hand.update(dt, hovering_target=hovering_mob, impact_radius=impact_r)
+                hand.update(
+                    dt,
+                    hovering_target=hovering_mob,
+                    impact_radius=impact_r,
+                    rapid_rate=rapid_rate_intro,
+                    rapid_holding=False,
+                )
             elif round_mgr.state == "PLAYING":
                 round_mgr.update(dt)
                 for mob in mobs:
@@ -582,7 +589,8 @@ def main():
                 hud_any_hovered = hud_settings_hovered or hud_skip_hovered
 
                 rapid_rate = skill_tree.get_rapid_punch_rate()
-                if rapid_rate > 0.0 and pygame.mouse.get_pressed()[0] and not hud_any_hovered:
+                rapid_holding = rapid_rate > 0.0 and pygame.mouse.get_pressed()[0] and not hud_any_hovered
+                if rapid_holding:
                     rapid_punch_cd -= dt
                     if rapid_punch_cd <= 0.0:
                         execute_punch(mouse_pos, is_rapid=True)
@@ -595,14 +603,25 @@ def main():
                 hovering_mob = (not hud_any_hovered) and any(
                     m.is_clicked(mouse_pos, bonus_radius=impact_r) for m in mobs
                 )
-                hand.update(dt, hovering_target=hovering_mob, impact_radius=impact_r)
+                hand.update(
+                    dt,
+                    hovering_target=hovering_mob,
+                    impact_radius=impact_r,
+                    rapid_rate=rapid_rate,
+                    rapid_holding=rapid_holding,
+                )
             elif round_mgr.state == "DAY_ENDING":
                 hud_settings_hovered = False
                 prev_hud_settings_hovered = False
                 hud_skip_hovered = False
                 prev_hud_skip_hovered = False
                 hand.set_mode("combat")
-                hand.update(dt, hovering_target=False)
+                hand.update(
+                    dt,
+                    hovering_target=False,
+                    rapid_rate=skill_tree.get_rapid_punch_rate(),
+                    rapid_holding=False,
+                )
             elif round_mgr.state == "ROUND_END":
                 hud_settings_hovered = False
                 prev_hud_settings_hovered = False
