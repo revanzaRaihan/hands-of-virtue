@@ -8,10 +8,10 @@ from audio import audio
 
 BILL_STORIES = [
     (
-        "FIRST NIGHT'S BOARD",
-        "Welcome to the Guild, Hand. One warm bed, fresh wrist bandages, and "
-        "a roof over your knuckles do not pay for themselves. Clear the slimes "
-        "out back and settle your first rent tab before sundown."
+        "NO SQUATTERS ALLOWED",
+        "Caught hiding beneath my eaves, Hand—and there are no squatters under "
+        "this roof. Hand or no hand, clear the slimes out back and settle your "
+        "first night's rent before sundown."
     ),
     (
         "TAVERN CHAIR INCIDENT",
