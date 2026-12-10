@@ -68,7 +68,7 @@ class Statue:
     def _load_sprites(cls):
         if cls._anims is not None:
             return
-        if pygame is None:
+        if pygame is None or not pygame.display.get_init() or pygame.display.get_surface() is None:
             return
 
         cls._anims, cls._anims_flipped, cls._anim_meta = cls._load_sheet_pair(

@@ -327,6 +327,7 @@ class SkillTree:
     def reset(self):
         self.active_path = 0
         self.selected_node = None
+        self.last_bought_node_id = None
         self.flip_active = False
         self.flip_t = 0.0
 
@@ -336,6 +337,11 @@ class SkillTree:
         for path in self.pathways:
             for node in path["nodes"]:
                 self.all_nodes[node.id] = node
+
+    def pop_last_bought_node(self):
+        nid = getattr(self, "last_bought_node_id", None)
+        self.last_bought_node_id = None
+        return nid
 
     def get_bought_ids(self):
         return sorted(nid for nid, node in self.all_nodes.items() if node.bought)
@@ -463,6 +469,7 @@ class SkillTree:
             audio.play_hover()
 
     def handle_click(self, pos, round_mgr):
+        self.last_bought_node_id = None
         if self.flip_active:
             return False
 
@@ -487,6 +494,7 @@ class SkillTree:
                 round_mgr.total_coins -= self.selected_node.cost
                 self.selected_node.bought = True
                 self.selected_node.pop = 1.0
+                self.last_bought_node_id = self.selected_node.id
                 audio.play_upgrade(is_keystone=(self.selected_node.tier == "major"))
                 return True
             audio.play_deny()

@@ -7,6 +7,7 @@ from settings import WIDTH, HEIGHT, ASSETS_DIR, GOLD_COLOR, PASS_COLOR, TEXT_COL
 from fonts import get_font
 from audio import audio
 from settings_menu import draw_settings_badge
+from unlock_popup import UnlockHighlightPopup
 
 
 class GuildMenu:
@@ -97,6 +98,7 @@ class GuildMenu:
             "Take a breather before heading out. The sun won't wait once you step outside.",
         ]
         self.chat_idx = 0
+        self.unlock_popup = UnlockHighlightPopup()
 
     def _build_vignette(self):
         vw, vh = 160, 90
@@ -200,6 +202,7 @@ class GuildMenu:
         self._prev_back_hovered = False
         self.settings_hovered = False
         self._prev_settings_hovered = False
+        self.unlock_popup.close()
 
         self.cam_x = WIDTH * 0.5
         self.cam_y = HEIGHT * 0.5
@@ -325,15 +328,22 @@ class GuildMenu:
             self.target_cam_x = WIDTH * 0.5
             self.target_cam_y = HEIGHT * 0.72
             self.target_cam_zoom = 2.15
-            skill_tree.update(dt, mouse_pos)
-            self.back_hovered = self.btn_back.collidepoint(mouse_pos)
-            if self.back_hovered and not self._prev_back_hovered:
-                audio.play_hover()
-            self._prev_back_hovered = self.back_hovered
-            self.settings_hovered = self.btn_settings.collidepoint(mouse_pos)
-            if self.settings_hovered and not self._prev_settings_hovered:
-                audio.play_hover()
-            self._prev_settings_hovered = self.settings_hovered
+            if self.unlock_popup.active:
+                self.unlock_popup.update(dt, mouse_pos)
+                self.back_hovered = False
+                self._prev_back_hovered = False
+                self.settings_hovered = False
+                self._prev_settings_hovered = False
+            else:
+                skill_tree.update(dt, mouse_pos)
+                self.back_hovered = self.btn_back.collidepoint(mouse_pos)
+                if self.back_hovered and not self._prev_back_hovered:
+                    audio.play_hover()
+                self._prev_back_hovered = self.back_hovered
+                self.settings_hovered = self.btn_settings.collidepoint(mouse_pos)
+                if self.settings_hovered and not self._prev_settings_hovered:
+                    audio.play_hover()
+                self._prev_settings_hovered = self.settings_hovered
 
         elif self.mode == "BOOK_CLOSING":
             self.book_anim = max(0.0, self.book_anim - dt * 1.65)
@@ -378,6 +388,9 @@ class GuildMenu:
             return None
 
         if self.mode == "BOOK_OPEN":
+            if self.unlock_popup.active:
+                res = self.unlock_popup.handle_event(event)
+                return "CLICK" if res == "DISMISSED" else None
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
                     self.mode = "BOOK_CLOSING"
@@ -398,6 +411,9 @@ class GuildMenu:
                 elif self.btn_settings.collidepoint(event.pos):
                     return "SETTINGS"
                 elif skill_tree.handle_click(event.pos, round_mgr):
+                    bought_id = skill_tree.pop_last_bought_node()
+                    if bought_id == "s_rap1":
+                        self.unlock_popup.open("dual_hands")
                     return "BOUGHT"
             return None
 
@@ -645,3 +661,5 @@ class GuildMenu:
         elif self.mode == "BOOK_OPEN":
             skill_tree.draw(screen, round_mgr)
             self._draw_close_button(screen)
+            if self.unlock_popup.active:
+                self.unlock_popup.draw(screen)
