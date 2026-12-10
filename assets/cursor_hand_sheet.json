@@ -1,0 +1,22 @@
+{
+  "image": "cursor_hand_sheet.png",
+  "frame_width": 72,
+  "frame_height": 72,
+  "animations": {
+    "clench": {
+      "row": 0,
+      "frames": 4,
+      "fps": 18
+    },
+    "point": {
+      "row": 1,
+      "frames": 2,
+      "fps": 10
+    },
+    "punch": {
+      "row": 2,
+      "frames": 2,
+      "fps": 16
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "image": "lady_sheet.png",
+  "frame_width": 192,
+  "frame_height": 256,
+  "animations": {
+    "idle": {
+      "row": 0,
+      "frames": 6,
+      "fps": 5
+    },
+    "talk": {
+      "row": 1,
+      "frames": 4,
+      "fps": 8
+    }
+  }
+}

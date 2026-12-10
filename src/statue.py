@@ -100,12 +100,12 @@ class Statue:
     def is_alive(self):
         return self.spawn_delay <= 0 and self.state != "death"
 
-    def is_clicked(self, mouse_pos):
+    def is_clicked(self, mouse_pos, bonus_radius=0):
         if not self.is_alive():
             return False
         dx = mouse_pos[0] - self.x
         dy = mouse_pos[1] - self.y
-        return math.hypot(dx, dy) <= self.radius
+        return math.hypot(dx, dy) <= self.radius + bonus_radius
 
     def take_damage(self, amount):
         if not self.is_alive():

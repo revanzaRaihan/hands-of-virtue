@@ -1,6 +1,8 @@
 import os
+import colorsys
 import pygame
 from settings import *
+from fonts import get_font
 
 _assets = None
 
@@ -10,15 +12,24 @@ def _load_ui_assets():
     if _assets is not None:
         return _assets
     _assets = {
-        "coin_panel": pygame.image.load(os.path.join(ASSETS_DIR, "ui_coin_panel.png")).convert_alpha(),
+        "coin_pill": pygame.image.load(os.path.join(ASSETS_DIR, "ui_coin_pill.png")).convert_alpha(),
         "timer_panel": pygame.image.load(os.path.join(ASSETS_DIR, "ui_timer_panel.png")).convert_alpha(),
         "modal_panel": pygame.image.load(os.path.join(ASSETS_DIR, "ui_modal_panel.png")).convert_alpha(),
         "coin_icon": pygame.image.load(os.path.join(ASSETS_DIR, "ui_icon_coin.png")).convert_alpha(),
-        "clock_icon": pygame.image.load(os.path.join(ASSETS_DIR, "ui_icon_clock.png")).convert_alpha(),
-        "small_font": pygame.font.SysFont("consolas", 13, bold=True),
-        "big_font": pygame.font.SysFont("consolas", 22, bold=True),
+        "hourglass_icon": pygame.image.load(os.path.join(ASSETS_DIR, "ui_icon_hourglass.png")).convert_alpha(),
+        "tiny_font": get_font(10, bold=True),
+        "small_font": get_font(14, bold=True),
+        "med_font": get_font(16, bold=True),
+        "big_font": get_font(20, bold=True),
+        "px_num_font": get_font(24, bold=True),
+        "px_tag_font": get_font(11, bold=True),
+        "px_sub_font": get_font(8, bold=True),
     }
     return _assets
+
+
+def get_coin_ui_pos():
+    return (WIDTH - 116 - 14 + 19, 12 + 32 + 8 + 18)
 
 
 def _slide_offset(progress, delay=0.0, distance=180, direction=1):
@@ -29,55 +40,139 @@ def _slide_offset(progress, delay=0.0, distance=180, direction=1):
     return int(-distance * (1.0 - eased) * direction)
 
 
+def _get_combo_palette(combo, time_sec):
+    if combo <= 3:
+        main = (96, 224, 88)
+        highlight = (182, 255, 162)
+    elif combo <= 5:
+        main = (186, 238, 68)
+        highlight = (234, 255, 152)
+    elif combo <= 7:
+        main = (255, 218, 56)
+        highlight = (255, 248, 164)
+    else:
+        hue = (time_sec * 0.85) % 1.0
+        r, g, b = colorsys.hsv_to_rgb(hue, 0.82, 1.0)
+        main = (int(r * 255), int(g * 255), int(b * 255))
+        r2, g2, b2 = colorsys.hsv_to_rgb((hue + 0.14) % 1.0, 0.45, 1.0)
+        highlight = (int(r2 * 255), int(g2 * 255), int(b2 * 255))
+    return main, highlight
+
+
+def _pixel_outline(surf, outline_color=(12, 14, 16), thickness=2):
+    w, h = surf.get_size()
+    out = pygame.Surface((w + thickness * 2, h + thickness * 2), pygame.SRCALPHA)
+    mask = pygame.mask.from_surface(surf)
+    outline_surf = mask.to_surface(setcolor=outline_color, unsetcolor=(0, 0, 0, 0))
+
+    for ox in range(-thickness, thickness + 1):
+        for oy in range(-thickness, thickness + 1):
+            if ox != 0 or oy != 0:
+                out.blit(outline_surf, (ox + thickness, oy + thickness))
+
+    out.blit(surf, (thickness, thickness))
+    return out
+
+
+def _draw_combo_pixel(screen, ui, round_mgr):
+    if round_mgr.combo < 2:
+        return
+
+    t = pygame.time.get_ticks() / 1000.0
+    main_col, hi_col = _get_combo_palette(round_mgr.combo, t)
+
+    mult = round_mgr.get_multiplier()
+    mult_str = f"x{mult:.1f}!" if mult % 1 != 0 else f"x{int(mult)}!"
+
+    pw, ph = 68, 54
+    canvas = pygame.Surface((pw, ph), pygame.SRCALPHA)
+
+    pygame.draw.polygon(canvas, (12, 14, 16, 255), [
+        (7, 29),
+        (54, 24),
+        (48, 48),
+        (3, 45),
+    ])
+
+    raw_num = ui["px_num_font"].render(str(round_mgr.combo), False, main_col)
+    rot_num = pygame.transform.rotate(raw_num, 10)
+    outlined_num = _pixel_outline(rot_num, (12, 14, 16), thickness=2)
+    canvas.blit(outlined_num, (8, 1))
+
+    pygame.draw.line(canvas, (12, 14, 16), (13, 12), (31, 6), 1)
+
+    raw_tag = ui["px_tag_font"].render(mult_str, False, hi_col)
+    rot_tag = pygame.transform.rotate(raw_tag, 18)
+    outlined_tag = _pixel_outline(rot_tag, (12, 14, 16), thickness=2)
+    canvas.blit(outlined_tag, (29, 17))
+
+    score_surf = ui["px_sub_font"].render(f"{round_mgr.combo_coins:05d}", False, (245, 248, 242))
+    canvas.blit(score_surf, (9, 34))
+
+    ratio = max(0.0, round_mgr.combo_timer / round_mgr.combo_duration)
+    bar_x, bar_y, bar_w, bar_h = 9, 43, 34, 3
+    pygame.draw.rect(canvas, (34, 38, 42), (bar_x, bar_y, bar_w, bar_h))
+    if ratio > 0:
+        fill_w = max(1, int(bar_w * ratio))
+        pygame.draw.rect(canvas, main_col, (bar_x, bar_y, fill_w, bar_h))
+        pygame.draw.rect(canvas, hi_col, (bar_x, bar_y, fill_w, 1))
+
+    scale = 3.0 + round_mgr.combo_pop * 0.55
+    scaled = pygame.transform.scale(canvas, (int(pw * scale), int(ph * scale)))
+
+    base_w = int(pw * 3.0)
+    cx = 16 + (base_w - scaled.get_width()) // 2
+    cy = (HEIGHT // 2) - (scaled.get_height() // 2)
+    screen.blit(scaled, (cx, cy))
+
+
 def draw_hud(screen, font, round_mgr, damage=None, slide_progress=1.0):
     if slide_progress <= 0.0:
         return
 
     ui = _load_ui_assets()
     small_font = ui["small_font"]
-    big_font = ui["big_font"]
+    med_font = ui["med_font"]
 
-    # 1. TOP-LEFT: Combined Funds / Bill Progress (only what matters mid-round)
-    funds = round_mgr.current_funds()
-    bill = round_mgr.bill
-    ratio = min(1.0, funds / max(1, bill))
-    paid = funds >= bill
+    margin_r = 14
 
-    cx = 18 + _slide_offset(slide_progress, 0.00, 260, direction=1)
-    cy = 16
-    screen.blit(ui["coin_panel"], (cx, cy))
-    screen.blit(ui["coin_icon"], (cx + 14, cy + 16))
-
-    val_color = PASS_COLOR if paid else GOLD_COLOR
-    val_text = font.render(f"{funds} / {bill}g", True, val_color)
-    screen.blit(val_text, (cx + 52, cy + 14))
-
-    # Bill progress bar
-    bar_x, bar_y, bar_w, bar_h = cx + 52, cy + 38, 156, 10
-    pygame.draw.rect(screen, (26, 18, 16), (bar_x, bar_y, bar_w, bar_h), border_radius=3)
-    fill_col = PASS_COLOR if paid else GOLD_COLOR
-    if ratio > 0:
-        pygame.draw.rect(screen, fill_col, (bar_x, bar_y, int(bar_w * ratio), bar_h), border_radius=3)
-    pygame.draw.rect(screen, (16, 12, 12), (bar_x, bar_y, bar_w, bar_h), width=2, border_radius=3)
-
-    # 2. TOP-CENTER: Timer + Round Badge
     tp = ui["timer_panel"]
-    tx = (WIDTH - tp.get_width()) // 2
-    ty = 16 + _slide_offset(slide_progress, 0.08, 120, direction=1)
+    tx = WIDTH - tp.get_width() - margin_r + _slide_offset(slide_progress, 0.00, 180, direction=-1)
+    ty = 12
     screen.blit(tp, (tx, ty))
-    screen.blit(ui["clock_icon"], (tx + 14, ty + 15))
+
+    day_text = small_font.render(f"DAY {round_mgr.round_number}", True, (220, 205, 175))
+    screen.blit(day_text, (tx + 12, ty + (tp.get_height() - day_text.get_height()) // 2 + 1))
+
+    div_x = tx + 68
+    pygame.draw.line(screen, (110, 95, 85), (div_x, ty + 7), (div_x, ty + tp.get_height() - 8), 2)
+
+    hg = ui["hourglass_icon"]
+    screen.blit(hg, (div_x + 10, ty + (tp.get_height() - hg.get_height()) // 2))
 
     timer_color = TIMER_WARN_COLOR if round_mgr.time_left <= 10 else TEXT_COLOR
-    timer_text = big_font.render(f"{round_mgr.time_left:04.1f}s", True, timer_color)
-    screen.blit(timer_text, (tx + 52, ty + 11))
+    secs = max(0, int(round_mgr.time_left + 0.999))
+    timer_text = med_font.render(f"{secs}s", True, timer_color)
+    screen.blit(timer_text, (div_x + 34, ty + (tp.get_height() - timer_text.get_height()) // 2 + 1))
 
-    round_text = small_font.render(f"ROUND {round_mgr.round_number}", True, (210, 195, 165))
-    screen.blit(round_text, (tx + 54, ty + 36))
+    pill = ui["coin_pill"]
+    cx = WIDTH - pill.get_width() - margin_r + _slide_offset(slide_progress, 0.08, 180, direction=-1)
+    cy = ty + tp.get_height() + 8
+    screen.blit(pill, (cx, cy))
+    screen.blit(ui["coin_icon"], (cx + 8, cy + (pill.get_height() - 22) // 2))
+
+    coins_surf = med_font.render(f"{round_mgr.current_funds()}", True, (255, 255, 255))
+    text_x = cx + 36 + (pill.get_width() - 44 - coins_surf.get_width()) // 2
+    text_y = cy + (pill.get_height() - coins_surf.get_height()) // 2 + 1
+    screen.blit(coins_surf, (text_x, text_y))
+
+    _draw_combo_pixel(screen, ui, round_mgr)
 
 
 def draw_round_end(screen, font, round_mgr):
     ui = _load_ui_assets()
     big_font = ui["big_font"]
+    small_font = ui["small_font"]
 
     overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
     overlay.fill((0, 0, 0, 165))
@@ -88,20 +183,21 @@ def draw_round_end(screen, font, round_mgr):
     py = (HEIGHT - panel.get_height()) // 2
     screen.blit(panel, (px, py))
 
-    title = big_font.render(f"ROUND {round_mgr.round_number} CLEARED", True, PASS_COLOR)
-    earned = font.render(f"Earned: +{round_mgr.round_coins}g   |   Bill: -{round_mgr.bill}g", True, TEXT_COLOR)
-    bank = font.render(f"Banked: {round_mgr.total_coins}g", True, GOLD_COLOR)
-    prompt = font.render("[ SPACE ] Next Round", True, PASS_COLOR)
+    title = big_font.render(f"DAY {round_mgr.round_number} CLEARED", True, PASS_COLOR)
+    earned = small_font.render(f"Earned: +{round_mgr.round_coins}g  |  Bill: -{round_mgr.bill}g", True, TEXT_COLOR)
+    bank = small_font.render(f"Banked: {round_mgr.total_coins}g", True, GOLD_COLOR)
+    prompt = small_font.render("[ SPACE ] Next Day", True, PASS_COLOR)
 
-    screen.blit(title, (WIDTH // 2 - title.get_width() // 2, py + 28))
-    screen.blit(earned, (WIDTH // 2 - earned.get_width() // 2, py + 76))
-    screen.blit(bank, (WIDTH // 2 - bank.get_width() // 2, py + 106))
-    screen.blit(prompt, (WIDTH // 2 - prompt.get_width() // 2, py + 152))
+    screen.blit(title, (WIDTH // 2 - title.get_width() // 2, py + 22))
+    screen.blit(earned, (WIDTH // 2 - earned.get_width() // 2, py + 64))
+    screen.blit(bank, (WIDTH // 2 - bank.get_width() // 2, py + 90))
+    screen.blit(prompt, (WIDTH // 2 - prompt.get_width() // 2, py + 128))
 
 
 def draw_game_over(screen, font, round_mgr):
     ui = _load_ui_assets()
     big_font = ui["big_font"]
+    small_font = ui["small_font"]
 
     overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
     overlay.fill((20, 0, 0, 185))
@@ -113,11 +209,11 @@ def draw_game_over(screen, font, round_mgr):
     screen.blit(panel, (px, py))
 
     title = big_font.render("BILL UNPAID", True, FAIL_COLOR)
-    summary = font.render(f"Needed: {round_mgr.bill}g   |   Had: {round_mgr.total_coins}g", True, TEXT_COLOR)
-    reached = font.render(f"Reached Round {round_mgr.round_number}", True, GOLD_COLOR)
-    prompt = font.render("[ R ] Restart", True, TEXT_COLOR)
+    summary = small_font.render(f"Needed: {round_mgr.bill}g  |  Had: {round_mgr.total_coins}g", True, TEXT_COLOR)
+    reached = small_font.render(f"Reached Day {round_mgr.round_number}", True, GOLD_COLOR)
+    prompt = small_font.render("[ R ] Restart", True, TEXT_COLOR)
 
-    screen.blit(title, (WIDTH // 2 - title.get_width() // 2, py + 28))
-    screen.blit(summary, (WIDTH // 2 - summary.get_width() // 2, py + 76))
-    screen.blit(reached, (WIDTH // 2 - reached.get_width() // 2, py + 106))
-    screen.blit(prompt, (WIDTH // 2 - prompt.get_width() // 2, py + 152))
+    screen.blit(title, (WIDTH // 2 - title.get_width() // 2, py + 22))
+    screen.blit(summary, (WIDTH // 2 - summary.get_width() // 2, py + 64))
+    screen.blit(reached, (WIDTH // 2 - reached.get_width() // 2, py + 90))
+    screen.blit(prompt, (WIDTH // 2 - prompt.get_width() // 2, py + 128))

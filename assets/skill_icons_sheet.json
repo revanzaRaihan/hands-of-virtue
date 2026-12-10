@@ -1,0 +1,115 @@
+{
+  "image": "skill_icons_sheet.png",
+  "icon_width": 24,
+  "icon_height": 24,
+  "icons": {
+    "c_root": {
+      "col": 0,
+      "row": 0
+    },
+    "c_mag1": {
+      "col": 1,
+      "row": 0
+    },
+    "c_val1": {
+      "col": 2,
+      "row": 0
+    },
+    "c_mag2": {
+      "col": 3,
+      "row": 0
+    },
+    "c_val2": {
+      "col": 4,
+      "row": 0
+    },
+    "c_val3": {
+      "col": 5,
+      "row": 0
+    },
+    "c_key": {
+      "col": 6,
+      "row": 0
+    },
+    "k_root": {
+      "col": 0,
+      "row": 1
+    },
+    "k_cmb1": {
+      "col": 1,
+      "row": 1
+    },
+    "k_tim1": {
+      "col": 2,
+      "row": 1
+    },
+    "k_mid": {
+      "col": 3,
+      "row": 1
+    },
+    "k_cmb2": {
+      "col": 4,
+      "row": 1
+    },
+    "k_tim2": {
+      "col": 5,
+      "row": 1
+    },
+    "k_key": {
+      "col": 6,
+      "row": 1
+    },
+    "s_root": {
+      "col": 0,
+      "row": 2
+    },
+    "s_crit1": {
+      "col": 1,
+      "row": 2
+    },
+    "s_dmg1": {
+      "col": 2,
+      "row": 2
+    },
+    "s_spl1": {
+      "col": 3,
+      "row": 2
+    },
+    "s_crit2": {
+      "col": 4,
+      "row": 2
+    },
+    "s_dmg2": {
+      "col": 5,
+      "row": 2
+    },
+    "s_key": {
+      "col": 6,
+      "row": 2
+    },
+    "s_rap1": {
+      "col": 0,
+      "row": 3
+    },
+    "s_rap2": {
+      "col": 1,
+      "row": 3
+    },
+    "s_rap3": {
+      "col": 2,
+      "row": 3
+    },
+    "s_rad1": {
+      "col": 3,
+      "row": 3
+    },
+    "s_rad2": {
+      "col": 4,
+      "row": 3
+    },
+    "s_rad3": {
+      "col": 5,
+      "row": 3
+    }
+  }
+}

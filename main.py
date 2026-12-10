@@ -1,19 +1,27 @@
 import os
 import sys
 import math
+import random
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "src"))
 
 import pygame
 from settings import *
+from fonts import get_font
+from start_screen import StartScreen
 from environment import Environment
 from statue import Statue
 from round_manager import RoundManager
 from intro import RoundIntro
+from transition import DayEndTransition, DawnTransition
 from hand import PunchHand
 from lighting import CinematicLighting
+from loot import spawn_slime_loot
+from skill_tree import SkillTree
+from guild import GuildMenu
+from gameover_cutscene import GameOverCutscene
 from effects import FloatingText, ImpactRing, Particle, ScreenShake, SpriteVFX
-from ui import draw_hud, draw_round_end, draw_game_over
+from ui import draw_hud, get_coin_ui_pos
 
 
 def blit_zoomed(screen, world_surf, zoom):
@@ -50,18 +58,27 @@ def get_nearest_target(mouse_pos, mobs):
 def main():
     pygame.init()
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
-    pygame.display.set_caption("Statue Smasher")
+    pygame.display.set_caption("Hands of Virtue")
     pygame.mouse.set_visible(False)
     clock = pygame.time.Clock()
-    font = pygame.font.SysFont("consolas", FONT_SIZE, bold=True)
+    font = get_font(FONT_SIZE, bold=True)
 
     world_surf = pygame.Surface((WIDTH, HEIGHT)).convert()
+
+    start_screen = StartScreen()
+    in_start_screen = True
 
     env = Environment()
     lighting = CinematicLighting()
     round_mgr = RoundManager()
+    skill_tree = SkillTree()
+    guild = GuildMenu()
+    gameover_scene = GameOverCutscene()
     mobs = spawn_wave(round_mgr.round_number)
     intro = RoundIntro()
+    intro.reset(round_mgr.round_number, round_mgr.bill)
+    day_end_trans = DayEndTransition()
+    dawn_trans = DawnTransition()
     hand = PunchHand()
     shake = ScreenShake()
 
@@ -69,8 +86,70 @@ def main():
     rings = []
     particles = []
     vfx_list = []
+    coins = []
+    rapid_punch_cd = 0.0
 
-    damage = 2
+    def execute_punch(pos, is_rapid=False):
+        rapid_rate = skill_tree.get_rapid_punch_rate() if is_rapid else 0.0
+        jitter = (random.randint(-5, 5), random.randint(-5, 5)) if is_rapid else (0, 0)
+        hand.punch(rapid_rate=rapid_rate, flurry_jitter=jitter)
+
+        strike_pos = (pos[0] + jitter[0], pos[1] + jitter[1])
+        base_dmg = skill_tree.get_damage()
+        is_crit = random.random() < skill_tree.get_crit_chance()
+        dmg = base_dmg * 2 if is_crit else base_dmg
+        splash_r = skill_tree.get_splash_radius()
+        impact_r = skill_tree.get_impact_radius()
+
+        if impact_r > 0:
+            ring_col = GOLD_COLOR if is_crit else (232, 106, 82)
+            rings.append(
+                ImpactRing(
+                    strike_pos[0],
+                    strike_pos[1],
+                    max_radius=24 + impact_r,
+                    color=ring_col,
+                    duration=0.17,
+                    width=3 if is_crit else 2,
+                )
+            )
+
+        clicked_mobs = [
+            m for m in sorted(mobs, key=lambda m: m.y, reverse=True)
+            if m.is_clicked(strike_pos, bonus_radius=impact_r)
+        ]
+
+        if clicked_mobs:
+            # Without impact radius upgrade, punch hits single front-most target; with impact radius, smashes all in strike zone
+            direct_mobs = clicked_mobs if impact_r > 0 else clicked_mobs[:1]
+            shake.trigger(7 if is_crit else 4, 0.10 if is_crit else 0.08)
+            vfx_scale = (1.25 if is_crit else 1.0) * (1.15 if impact_r >= 50 else 1.0)
+            vfx_list.append(SpriteVFX(strike_pos[0], strike_pos[1], variant="hit", scale=vfx_scale))
+
+            targets = [(m, dmg, True) for m in direct_mobs]
+            if splash_r > 0:
+                splash_dmg = max(1, dmg // 2)
+                direct_set = set(direct_mobs)
+                for other in mobs:
+                    if other not in direct_set and other.is_alive():
+                        if any(math.hypot(other.x - dm.x, other.y - dm.y) <= splash_r for dm in direct_mobs):
+                            targets.append((other, splash_dmg, False))
+
+            for target_mob, dealt, is_direct in targets:
+                reward = target_mob.take_damage(dealt)
+                txt = f"{dealt}!" if (is_direct and is_crit) else f"-{dealt}"
+                col = GOLD_COLOR if (is_direct and is_crit) else TEXT_COLOR
+                effects.append(FloatingText(txt, target_mob.x, target_mob.y - 16, col))
+
+                if reward > 0:
+                    round_mgr.register_kill()
+                    final_reward = int(reward * round_mgr.get_multiplier() * skill_tree.get_coin_mult())
+                    coins.extend(spawn_slime_loot(target_mob.x, target_mob.y, final_reward))
+                    shake.trigger(12, 0.22)
+                    vfx_list.append(SpriteVFX(target_mob.x, target_mob.y, variant="kill", scale=1.45))
+                    effects.append(FloatingText(f"+{final_reward}g", target_mob.x, target_mob.y - 40, GOLD_COLOR))
+        else:
+            vfx_list.append(SpriteVFX(strike_pos[0], strike_pos[1], variant="whiff", scale=0.85))
 
     while True:
         dt = clock.tick(FPS) / 1000.0
@@ -81,59 +160,142 @@ def main():
                 pygame.quit()
                 sys.exit()
 
-            if round_mgr.state == "PLAYING":
+            if in_start_screen:
+                hand.set_mode("ui")
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                    hand.click()
+                action = start_screen.handle_event(event)
+                if action == "CLICK":
                     hand.punch()
-                    hit_any = False
+                elif action == "QUIT":
+                    pygame.quit()
+                    sys.exit()
+                continue
 
-                    for mob in sorted(mobs, key=lambda m: m.y, reverse=True):
-                        if mob.is_clicked(event.pos):
-                            hit_any = True
-                            shake.trigger(4, 0.08)
-                            vfx_list.append(SpriteVFX(event.pos[0], event.pos[1], variant="hit", scale=1.0))
+            if day_end_trans.is_blocking_input() or dawn_trans.is_blocking_input():
+                continue
 
-                            reward = mob.take_damage(damage)
-                            effects.append(FloatingText(f"-{damage}", event.pos[0], event.pos[1], TEXT_COLOR))
+            if round_mgr.state == "INTRO":
+                if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and intro.phase == "NOTE":
+                    hand.click()
+                if intro.handle_event(event):
+                    hand.punch()
 
-                            if reward > 0:
-                                round_mgr.add_coins(reward)
-                                shake.trigger(12, 0.22)
-                                vfx_list.append(SpriteVFX(mob.x, mob.y, variant="kill", scale=1.45))
-                                effects.append(FloatingText(f"+{reward}g", mob.x, mob.y - 40, GOLD_COLOR))
-                            break
-
-                    if not hit_any:
-                        vfx_list.append(SpriteVFX(event.pos[0], event.pos[1], variant="whiff", scale=0.85))
+            elif round_mgr.state == "PLAYING":
+                if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                    execute_punch(event.pos, is_rapid=False)
+                    rapid_rate = skill_tree.get_rapid_punch_rate()
+                    rapid_punch_cd = (1.0 / rapid_rate) if rapid_rate > 0.0 else 0.0
 
             elif round_mgr.state == "ROUND_END":
-                if event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE:
-                    round_mgr.next_round()
-                    mobs = spawn_wave(round_mgr.round_number)
-                    lighting.randomize_atmosphere()
-                    intro.reset()
+                if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                    hand.click()
+                action = guild.handle_event(event, round_mgr, skill_tree)
+                if action in ("BOUGHT", "CLICK"):
+                    hand.punch()
+                elif action == "NEXT_DAY":
+                    dawn_trans.start(round_mgr.round_number + 1)
 
             elif round_mgr.state == "GAME_OVER":
-                if event.type == pygame.KEYDOWN and event.key == pygame.K_r:
+                if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                    hand.click()
+                action = gameover_scene.handle_event(event)
+                if action == "CLICK":
+                    hand.punch()
+                elif action == "RESTART":
+                    skill_tree.reset()
                     round_mgr.reset()
                     mobs = spawn_wave(round_mgr.round_number)
                     lighting.randomize_atmosphere()
-                    intro.reset()
+                    intro.reset(round_mgr.round_number, round_mgr.bill)
                     effects.clear()
                     rings.clear()
                     particles.clear()
                     vfx_list.clear()
+                    coins.clear()
+
+        if in_start_screen:
+            hand.set_mode("ui")
+            if start_screen.update(dt, mouse_pos) == "START":
+                in_start_screen = False
+                intro.reset(round_mgr.round_number, round_mgr.bill)
+            hand.update(dt)
+            start_screen.draw(screen)
+            hand.draw(screen, mouse_pos)
+            pygame.display.flip()
+            continue
 
         env.update(dt, mouse_pos)
         lighting.update(dt)
 
+        prev_state = round_mgr.state
         if round_mgr.state == "INTRO":
-            if intro.update(dt):
-                round_mgr.start_playing()
+            if not dawn_trans.is_active():
+                if intro.update(dt):
+                    round_mgr.start_playing()
+            is_combat_intro = (not dawn_trans.is_active()) and intro.phase == "COUNTDOWN"
+            hand.set_mode("combat" if is_combat_intro else "ui")
+            impact_r = skill_tree.get_impact_radius() if is_combat_intro else 0
+            hovering_mob = is_combat_intro and any(m.is_clicked(mouse_pos, bonus_radius=impact_r) for m in mobs)
+            hand.update(dt, hovering_target=hovering_mob, impact_radius=impact_r)
         elif round_mgr.state == "PLAYING":
             round_mgr.update(dt)
             for mob in mobs:
                 mob.update(dt)
+
+            rapid_rate = skill_tree.get_rapid_punch_rate()
+            if rapid_rate > 0.0 and pygame.mouse.get_pressed()[0]:
+                rapid_punch_cd -= dt
+                if rapid_punch_cd <= 0.0:
+                    execute_punch(mouse_pos, is_rapid=True)
+                    rapid_punch_cd = max(0.03, rapid_punch_cd + 1.0 / rapid_rate)
+            else:
+                rapid_punch_cd = 0.0
+
+            hand.set_mode("combat")
+            impact_r = skill_tree.get_impact_radius()
+            hovering_mob = any(m.is_clicked(mouse_pos, bonus_radius=impact_r) for m in mobs)
+            hand.update(dt, hovering_target=hovering_mob, impact_radius=impact_r)
+        elif round_mgr.state == "DAY_ENDING":
+            hand.set_mode("combat")
+            hand.update(dt, hovering_target=False)
+        elif round_mgr.state == "ROUND_END":
+            if not dawn_trans.is_active() and not day_end_trans.is_active():
+                if guild.update(dt, mouse_pos, skill_tree) == "NEXT_DAY":
+                    dawn_trans.start(round_mgr.round_number + 1)
+            hand.set_mode("ui")
             hand.update(dt)
+        elif round_mgr.state == "GAME_OVER":
+            if not day_end_trans.is_active():
+                gameover_scene.update(dt, mouse_pos)
+            hand.set_mode("ui")
+            hand.update(dt)
+
+        if prev_state == "PLAYING" and round_mgr.state == "DAY_ENDING":
+            for c in coins:
+                if not c.is_collected():
+                    round_mgr.add_coins(c.value)
+            coins.clear()
+            day_end_trans.start(round_mgr.round_number)
+
+        if day_end_trans.is_active():
+            if day_end_trans.update(dt) == "MIDPOINT":
+                round_mgr.settle_day()
+                if round_mgr.state == "ROUND_END":
+                    guild.on_enter(round_mgr)
+                elif round_mgr.state == "GAME_OVER":
+                    gameover_scene.on_enter(round_mgr)
+
+        if dawn_trans.is_active():
+            if dawn_trans.update(dt) == "MIDPOINT":
+                round_mgr.next_round(
+                    duration=skill_tree.get_round_duration(ROUND_DURATION),
+                    combo_duration=skill_tree.get_combo_duration(),
+                )
+                mobs = spawn_wave(round_mgr.round_number)
+                lighting.randomize_atmosphere()
+                intro.reset(round_mgr.round_number, round_mgr.bill)
+                coins.clear()
 
         shake.update(dt)
 
@@ -157,33 +319,52 @@ def main():
             if v.is_dead():
                 vfx_list.remove(v)
 
-        offset = shake.get_offset()
+        coin_target = get_coin_ui_pos()
+        magnet_dt = dt * skill_tree.get_magnet_mult()
+        for c in coins[:]:
+            gained = c.update(magnet_dt if c.state in ("REST", "FLY") else dt, coin_target)
+            if gained > 0:
+                round_mgr.add_coins(gained)
+            if c.is_collected():
+                coins.remove(c)
 
-        env.draw_ground(world_surf, offset)
-        for mob in sorted(mobs, key=lambda m: m.y):
-            mob.draw(world_surf, offset)
-        lighting.draw_cloud_shadows(world_surf, offset)
-        for r in rings:
-            r.draw(world_surf, offset)
-        for p in particles:
-            p.draw(world_surf, offset)
-        for v in vfx_list:
-            v.draw(world_surf, offset)
-        for fx in effects:
-            fx.draw(world_surf, font, offset)
-        env.draw_foreground(world_surf, offset)
-        lighting.draw_sun_rays(world_surf, offset)
-
-        blit_zoomed(screen, world_surf, intro.get_zoom())
-
-        draw_hud(screen, font, round_mgr, damage, intro.get_hud_progress())
-        if round_mgr.state == "INTRO":
-            intro.draw(screen)
-        elif round_mgr.state == "ROUND_END":
-            draw_round_end(screen, font, round_mgr)
+        if round_mgr.state == "ROUND_END":
+            guild.draw(screen, round_mgr, skill_tree)
         elif round_mgr.state == "GAME_OVER":
-            draw_game_over(screen, font, round_mgr)
+            gameover_scene.draw(screen, round_mgr)
+        else:
+            offset = shake.get_offset()
 
+            env.draw_ground(world_surf, offset)
+            for mob in sorted(mobs, key=lambda m: m.y):
+                mob.draw(world_surf, offset)
+            for c in coins:
+                if c.state != "FLY":
+                    c.draw(world_surf, offset)
+            lighting.draw_cloud_shadows(world_surf, offset)
+            for r in rings:
+                r.draw(world_surf, offset)
+            for p in particles:
+                p.draw(world_surf, offset)
+            for v in vfx_list:
+                v.draw(world_surf, offset)
+            for fx in effects:
+                fx.draw(world_surf, font, offset)
+            env.draw_foreground(world_surf, offset)
+            lighting.draw_sun_rays(world_surf, offset)
+
+            blit_zoomed(screen, world_surf, intro.get_zoom())
+
+            for c in coins:
+                if c.state == "FLY":
+                    c.draw(screen)
+
+            draw_hud(screen, font, round_mgr, skill_tree.get_damage(), intro.get_hud_progress())
+            if round_mgr.state == "INTRO" and not dawn_trans.is_active():
+                intro.draw(screen)
+
+        day_end_trans.draw(screen)
+        dawn_trans.draw(screen)
         hand.draw(screen, mouse_pos, get_nearest_target(mouse_pos, mobs))
 
         pygame.display.flip()

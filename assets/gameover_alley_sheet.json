@@ -1,0 +1,9 @@
+{
+  "image": "gameover_alley_sheet.png",
+  "frame_width": 1280,
+  "frame_height": 720,
+  "cols": 3,
+  "rows": 2,
+  "frames": 6,
+  "fps": 5
+}

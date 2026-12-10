@@ -1,0 +1,17 @@
+{
+  "image": "guild_patrons_sheet.png",
+  "frame_width": 336,
+  "frame_height": 288,
+  "groups": {
+    "left": {
+      "row": 0,
+      "frames": 6,
+      "fps": 4
+    },
+    "right": {
+      "row": 1,
+      "frames": 6,
+      "fps": 4
+    }
+  }
+}

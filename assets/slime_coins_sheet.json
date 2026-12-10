@@ -1,0 +1,22 @@
+{
+  "image": "slime_coins_sheet.png",
+  "frame_width": 32,
+  "frame_height": 32,
+  "tiers": {
+    "bronze": {
+      "row": 0,
+      "frames": 6,
+      "fps": 10
+    },
+    "silver": {
+      "row": 1,
+      "frames": 6,
+      "fps": 10
+    },
+    "gold": {
+      "row": 2,
+      "frames": 6,
+      "fps": 10
+    }
+  }
+}
