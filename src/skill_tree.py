@@ -337,6 +337,19 @@ class SkillTree:
             for node in path["nodes"]:
                 self.all_nodes[node.id] = node
 
+    def get_bought_ids(self):
+        return sorted(nid for nid, node in self.all_nodes.items() if node.bought)
+
+    def set_bought_ids(self, node_ids):
+        self.reset()
+        applied = 0
+        for nid in node_ids or []:
+            node = self.all_nodes.get(nid)
+            if node is not None:
+                node.bought = True
+                applied += 1
+        return applied
+
     def _cur_path(self):
         return self.pathways[self.active_path]
 

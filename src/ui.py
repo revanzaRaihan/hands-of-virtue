@@ -1,4 +1,5 @@
 import os
+import math
 import colorsys
 import pygame
 from settings import *
@@ -35,6 +36,10 @@ def get_coin_ui_pos():
 
 def get_settings_ui_rect():
     return pygame.Rect(14, 12, 82, 34)
+
+
+def get_skip_day_ui_rect():
+    return pygame.Rect(WIDTH - 132 - 14, 124, 132, 30)
 
 
 def _slide_offset(progress, delay=0.0, distance=180, direction=1):
@@ -131,7 +136,15 @@ def _draw_combo_pixel(screen, ui, round_mgr):
     screen.blit(scaled, (cx, cy))
 
 
-def draw_hud(screen, font, round_mgr, damage=None, slide_progress=1.0, settings_hovered=False):
+def draw_hud(
+    screen,
+    font,
+    round_mgr,
+    damage=None,
+    slide_progress=1.0,
+    settings_hovered=False,
+    skip_hovered=False,
+):
     if slide_progress <= 0.0:
         return
 
@@ -197,6 +210,43 @@ def draw_hud(screen, font, round_mgr, damage=None, slide_progress=1.0, settings_
         bill_surf,
         (brect.centerx - bill_surf.get_width() // 2, brect.centery - bill_surf.get_height() // 2 + 1),
     )
+
+    if round_mgr.can_skip_day() and round_mgr.state in ("INTRO", "PLAYING"):
+        srect = get_skip_day_ui_rect().copy()
+        srect.x += _slide_offset(slide_progress, 0.20, 180, direction=-1)
+        t_now = pygame.time.get_ticks() / 1000.0
+        pulse = 0.5 + 0.5 * math.sin(t_now * 4.5)
+
+        pygame.draw.rect(screen, (10, 12, 10), srect.inflate(4, 4), border_radius=5)
+        ssurf = pygame.Surface((srect.w, srect.h), pygame.SRCALPHA)
+        bg_col = (44, 96, 56, 242) if skip_hovered else (26, 62, 36, 230)
+        pygame.draw.rect(ssurf, bg_col, (0, 0, srect.w, srect.h), border_radius=4)
+        screen.blit(ssurf, srect.topleft)
+
+        if skip_hovered:
+            b_col = (255, 234, 134)
+        else:
+            b_col = (
+                int(142 + (242 - 142) * pulse),
+                int(224 + (212 - 224) * pulse),
+                int(118 + (108 - 118) * pulse),
+            )
+        pygame.draw.rect(screen, b_col, srect, width=2, border_radius=4)
+
+        lbl_col = (255, 248, 212) if skip_hovered else (238, 250, 226)
+        lbl_shad = ui["small_font"].render("SKIP DAY >>", True, (10, 14, 10))
+        lbl_txt = ui["small_font"].render("SKIP DAY >>", True, lbl_col)
+        lx = srect.centerx - lbl_txt.get_width() // 2
+        ly = srect.centery - lbl_txt.get_height() // 2 + 1
+        screen.blit(lbl_shad, (lx + 1, ly + 1))
+        screen.blit(lbl_txt, (lx, ly))
+
+        hint_shad = ui["tiny_font"].render("[TAB] PAY & SKIP", True, (10, 12, 10))
+        hint_txt = ui["tiny_font"].render("[TAB] PAY & SKIP", True, (218, 232, 206))
+        hx = srect.centerx - hint_txt.get_width() // 2
+        hy = srect.bottom + 4
+        screen.blit(hint_shad, (hx + 1, hy + 1))
+        screen.blit(hint_txt, (hx, hy))
 
     _draw_combo_pixel(screen, ui, round_mgr)
 

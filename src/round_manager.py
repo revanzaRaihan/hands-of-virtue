@@ -112,3 +112,27 @@ class RoundManager:
         self.reset_combo()
         self.state = "INTRO"
         self._last_warn_sec = None
+
+    def can_skip_day(self):
+        return self.current_funds() >= self.bill
+
+    def skip_day(self):
+        if not self.can_skip_day():
+            return False
+        self.time_left = 0.0
+        self.reset_combo()
+        self.state = "DAY_ENDING"
+        audio.play("day_end_bell")
+        return True
+
+    def load_progress(self, round_number, total_coins, duration=None, combo_duration=None):
+        self.round_number = max(1, int(round_number))
+        self.total_coins = max(0, int(total_coins))
+        self.round_coins = 0
+        self.duration = ROUND_DURATION if duration is None else float(duration)
+        self.combo_duration = BASE_COMBO_DURATION if combo_duration is None else float(combo_duration)
+        self.time_left = self.duration
+        self.bill = self.calculate_bill()
+        self.reset_combo()
+        self.state = "INTRO"
+        self._last_warn_sec = None

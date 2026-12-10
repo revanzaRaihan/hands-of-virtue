@@ -8,9 +8,10 @@ from audio import audio
 
 
 class StartScreen:
-    def __init__(self):
+    def __init__(self, save_summary=None):
         self.time = 0.0
         self.state = "ACTIVE"  # ACTIVE, FADING_OUT
+        self.pending_action = "START"
         self.fade_alpha = 255.0
         self.fade_in_hold = 0.45
         self.fade_in_dur = 3.6
@@ -29,15 +30,15 @@ class StartScreen:
         self.title_font = get_font(54, bold=True)
         self.sub_font = get_font(15, bold=True)
         self.menu_font = get_font(22, bold=True)
+        self.tag_font = get_font(13, bold=True)
 
-        # Classic dark RPG menu box (like Fear & Hunger)
-        self.options = [("PLAY", "New Game"), ("SETTINGS", "Settings"), ("QUIT", "Quit")]
+        # Classic dark RPG menu box (dynamically includes Continue when a save exists)
+        self.save_summary = None
+        self.options = []
         self.selected = 0
-        self.menu_box = pygame.Rect(WIDTH // 2 - 115, HEIGHT // 2 + 64, 230, 134)
-        self.opt_rects = [
-            pygame.Rect(self.menu_box.x + 12, self.menu_box.y + 12 + i * 38, self.menu_box.w - 24, 34)
-            for i in range(len(self.options))
-        ]
+        self.menu_box = pygame.Rect(0, 0, 250, 134)
+        self.opt_rects = []
+        self.set_save_summary(save_summary)
 
         self.mx = 0.0
         self.my = 0.0
@@ -107,21 +108,58 @@ class StartScreen:
         elif self.state == "FADING_OUT":
             self.fade_alpha = min(255.0, self.fade_alpha + dt_clamped * 320.0)
             if self.fade_alpha >= 255.0:
-                return "START"
+                return self.pending_action
 
         return None
 
-    def reset(self):
+    def set_save_summary(self, save_summary):
+        self.save_summary = save_summary
+        if save_summary is not None:
+            self.options = [
+                ("CONTINUE", "Continue"),
+                ("PLAY", "New Game"),
+                ("SETTINGS", "Settings"),
+                ("QUIT", "Quit"),
+            ]
+            box_w = 252
+            box_h = 20 + len(self.options) * 38
+            box_y = HEIGHT // 2 + 44
+        else:
+            self.options = [
+                ("PLAY", "New Game"),
+                ("SETTINGS", "Settings"),
+                ("QUIT", "Quit"),
+            ]
+            box_w = 230
+            box_h = 20 + len(self.options) * 38
+            box_y = HEIGHT // 2 + 64
+
+        self.menu_box = pygame.Rect(WIDTH // 2 - box_w // 2, box_y, box_w, box_h)
+        self.opt_rects = [
+            pygame.Rect(self.menu_box.x + 12, self.menu_box.y + 12 + i * 38, self.menu_box.w - 24, 34)
+            for i in range(len(self.options))
+        ]
+        self.selected = 0
+
+    def reset(self, save_summary=None):
         self.state = "ACTIVE"
+        self.pending_action = "START"
         self.fade_alpha = 255.0
         self.fade_in_hold = 0.15
         self.fade_in_dur = 1.6
         self.fade_in_elapsed = 0.0
-        self.selected = 0
+        self.set_save_summary(save_summary)
 
     def _activate(self, action_id):
-        if action_id == "PLAY":
+        if action_id == "CONTINUE":
             self.state = "FADING_OUT"
+            self.pending_action = "CONTINUE"
+            audio.play_start_game()
+            audio.stop_bgm(fade_sec=0.55)
+            return "CLICK"
+        elif action_id == "PLAY":
+            self.state = "FADING_OUT"
+            self.pending_action = "START"
             audio.play_start_game()
             audio.stop_bgm(fade_sec=0.55)
             return "CLICK"
@@ -175,7 +213,7 @@ class StartScreen:
         pygame.draw.rect(screen, (158, 152, 148), box, width=2)
         pygame.draw.rect(screen, (72, 66, 68), box.inflate(-4, -4), width=1)
 
-        for i, (_, label) in enumerate(self.options):
+        for i, (act_id, label) in enumerate(self.options):
             rect = self.opt_rects[i]
             is_sel = (i == self.selected)
 
@@ -193,6 +231,17 @@ class StartScreen:
             ty = rect.centery - txt.get_height() // 2 + 1
             screen.blit(shad, (tx + 2, ty + 2))
             screen.blit(txt, (tx, ty))
+
+            if act_id == "CONTINUE" and self.save_summary is not None:
+                day_num = self.save_summary["round_number"]
+                tag_str = f"Day {day_num}"
+                tag_col = (244, 212, 118) if is_sel else (188, 164, 106)
+                t_shad = self.tag_font.render(tag_str, True, (8, 6, 10))
+                t_txt = self.tag_font.render(tag_str, True, tag_col)
+                tag_x = rect.right - t_txt.get_width() - 10
+                tag_y = rect.centery - t_txt.get_height() // 2 + 1
+                screen.blit(t_shad, (tag_x + 1, tag_y + 1))
+                screen.blit(t_txt, (tag_x, tag_y))
 
     def draw(self, screen):
         # 1. Painterly dark forest (no sky)
