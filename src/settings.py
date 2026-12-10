@@ -34,6 +34,12 @@ HP_SCALE = 1.32
 BASE_REWARD = 4
 REWARD_SCALE = 1.28
 
+# Rare Shiny Slime (coin-bulging green slime)
+SHINY_SLIME_CHANCE = 0.08
+SHINY_HP_MULT = 1.65
+SHINY_SPEED_MULT = 1.18
+SHINY_REWARD_MULT = 3.2
+
 # Bill Scaling (gentle early climb, steeper Royal Audit escalation from Day 7+)
 BASE_BILL = 46
 BILL_SCALE = 1.40

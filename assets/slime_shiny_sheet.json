@@ -1,0 +1,38 @@
+{
+  "image": "slime_shiny_sheet.png",
+  "frame_width": 96,
+  "frame_height": 96,
+  "frames_per_state": 8,
+  "animations": {
+    "idle": {
+      "row": 0,
+      "frames": 8,
+      "fps": 8,
+      "loop": true
+    },
+    "walk": {
+      "row": 1,
+      "frames": 8,
+      "fps": 10,
+      "loop": true
+    },
+    "sprint": {
+      "row": 2,
+      "frames": 8,
+      "fps": 16,
+      "loop": true
+    },
+    "hit": {
+      "row": 3,
+      "frames": 8,
+      "fps": 22,
+      "loop": false
+    },
+    "death": {
+      "row": 4,
+      "frames": 8,
+      "fps": 14,
+      "loop": false
+    }
+  }
+}

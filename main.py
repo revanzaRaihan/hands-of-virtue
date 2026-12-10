@@ -198,6 +198,7 @@ def main():
             audio.play_punch_hit(is_crit=is_crit, is_rapid=is_rapid, has_splash=has_splash)
 
             for target_mob, dealt, is_direct in targets:
+                was_shiny = getattr(target_mob, "is_shiny", False)
                 reward = target_mob.take_damage(dealt)
                 txt = f"{dealt}!" if (is_direct and is_crit) else f"-{dealt}"
                 col = GOLD_COLOR if (is_direct and is_crit) else TEXT_COLOR
@@ -205,15 +206,60 @@ def main():
 
                 if reward > 0:
                     round_mgr.register_kill()
-                    audio.play_slime_kill(combo=round_mgr.combo)
+                    if was_shiny:
+                        audio.play_shiny_kill(combo=round_mgr.combo)
+                    else:
+                        audio.play_slime_kill(combo=round_mgr.combo)
                     final_reward = max(
                         1,
                         int(round(reward * round_mgr.get_multiplier() * skill_tree.get_coin_mult())),
                     )
                     coins.extend(spawn_slime_loot(target_mob.x, target_mob.y, final_reward))
-                    shake.trigger(12, 0.22)
-                    vfx_list.append(SpriteVFX(target_mob.x, target_mob.y, variant="kill", scale=1.45))
-                    effects.append(FloatingText(f"+{final_reward}g", target_mob.x, target_mob.y - 40, GOLD_COLOR))
+                    if was_shiny:
+                        shake.trigger(15, 0.26)
+                        rings.append(
+                            ImpactRing(
+                                target_mob.x,
+                                target_mob.y,
+                                max_radius=62,
+                                color=GOLD_COLOR,
+                                duration=0.26,
+                                width=3,
+                            )
+                        )
+                        for _ in range(10):
+                            particles.append(
+                                Particle(
+                                    target_mob.x,
+                                    target_mob.y - 6,
+                                    random.choice([GOLD_COLOR, (255, 246, 170), (235, 182, 48)]),
+                                    speed_range=(95, 250),
+                                    size_range=(3, 6),
+                                    life_range=(0.24, 0.52),
+                                )
+                            )
+                        vfx_list.append(SpriteVFX(target_mob.x, target_mob.y, variant="kill", scale=1.65))
+                        effects.append(
+                            FloatingText(f"SHINY! +{final_reward}g", target_mob.x, target_mob.y - 44, GOLD_COLOR)
+                        )
+                    else:
+                        shake.trigger(12, 0.22)
+                        vfx_list.append(SpriteVFX(target_mob.x, target_mob.y, variant="kill", scale=1.45))
+                        effects.append(FloatingText(f"+{final_reward}g", target_mob.x, target_mob.y - 40, GOLD_COLOR))
+                elif was_shiny:
+                    # Punching a coin-stuffed Shiny Slime rattles coins inside & knocks out gold glints
+                    audio.play_shiny_hit()
+                    for _ in range(3):
+                        particles.append(
+                            Particle(
+                                target_mob.x,
+                                target_mob.y - 8,
+                                random.choice([GOLD_COLOR, (255, 248, 186)]),
+                                speed_range=(60, 150),
+                                size_range=(2, 4),
+                                life_range=(0.16, 0.34),
+                            )
+                        )
         else:
             audio.play_punch_whiff(is_rapid=is_rapid)
             vfx_list.append(SpriteVFX(strike_pos[0], strike_pos[1], variant="whiff", scale=0.85))

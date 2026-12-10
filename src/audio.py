@@ -430,6 +430,18 @@ class AudioManager:
             self.play(f"combo_{tier}")
         return played
 
+    def play_shiny_spawn(self):
+        return self.play("coin_gold", volume_scale=0.58, cooldown_override=0.18)
+
+    def play_shiny_hit(self):
+        return self.play("coin_bounce", volume_scale=1.15, cooldown_override=0.04)
+
+    def play_shiny_kill(self, combo=1):
+        played = self.play_slime_kill(combo=combo)
+        self.play("coin_gold", volume_scale=0.95, cooldown_override=0.02)
+        self.play("upgrade_buy", volume_scale=0.58, cooldown_override=0.08)
+        return played
+
     def play_combo_break(self):
         return self.play("combo_break")
 

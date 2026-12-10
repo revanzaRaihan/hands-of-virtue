@@ -2,48 +2,88 @@ import os
 import json
 import math
 import random
-import pygame
+try:
+    import pygame
+except ImportError:
+    pygame = None
 from settings import *
+from audio import audio
+
+
+def compute_slime_stats(level, is_shiny=False):
+    """Pure stat calculation for normal and coin-bulging Shiny Slimes."""
+    lvl = max(1, int(level))
+    base_hp = max(1, int(round(BASE_HP * (HP_SCALE ** (lvl - 1)))))
+    base_reward = max(1, int(round(BASE_REWARD * (REWARD_SCALE ** (lvl - 1)))))
+    base_speed = STATUE_SPEED * min(1.50, 1.0 + (lvl - 1) * 0.055)
+    if is_shiny:
+        return (
+            max(1, int(round(base_hp * SHINY_HP_MULT))),
+            max(1, int(round(base_reward * SHINY_REWARD_MULT))),
+            base_speed * SHINY_SPEED_MULT,
+        )
+    return base_hp, base_reward, base_speed
 
 
 class Statue:
     _anims = None
     _anims_flipped = None
+    _shiny_anims = None
+    _shiny_anims_flipped = None
     _anim_meta = None
 
     def __init__(self, radius=36):
+        self.base_radius = radius
         self.radius = radius
+        self.is_shiny = False
+        self._announced_shiny = False
         self._load_sprites()
         self.reset()
 
     @classmethod
-    def _load_sprites(cls):
-        if cls._anims is not None:
-            return
-
-        meta_path = os.path.join(ASSETS_DIR, "slime_sheet.json")
-        sheet_path = os.path.join(ASSETS_DIR, "slime_sheet.png")
-
+    def _load_sheet_pair(cls, meta_name, sheet_name):
+        meta_path = os.path.join(ASSETS_DIR, meta_name)
+        sheet_path = os.path.join(ASSETS_DIR, sheet_name)
         with open(meta_path, "r") as f:
             meta = json.load(f)
 
         sheet = pygame.image.load(sheet_path).convert_alpha()
         fw, fh = meta["frame_width"], meta["frame_height"]
 
-        cls._anims = {}
-        cls._anims_flipped = {}
-        cls._anim_meta = meta["animations"]
-
-        for name, info in cls._anim_meta.items():
+        anims = {}
+        flipped = {}
+        for name, info in meta["animations"].items():
             row = info["row"]
             frames = []
-            flipped = []
+            flips = []
             for i in range(info["frames"]):
                 frame = sheet.subsurface((i * fw, row * fh, fw, fh)).copy()
                 frames.append(frame)
-                flipped.append(pygame.transform.flip(frame, True, False))
-            cls._anims[name] = frames
-            cls._anims_flipped[name] = flipped
+                flips.append(pygame.transform.flip(frame, True, False))
+            anims[name] = frames
+            flipped[name] = flips
+        return anims, flipped, meta["animations"]
+
+    @classmethod
+    def _load_sprites(cls):
+        if cls._anims is not None:
+            return
+        if pygame is None:
+            return
+
+        cls._anims, cls._anims_flipped, cls._anim_meta = cls._load_sheet_pair(
+            "slime_sheet.json", "slime_sheet.png"
+        )
+
+        shiny_meta = os.path.join(ASSETS_DIR, "slime_shiny_sheet.json")
+        shiny_img = os.path.join(ASSETS_DIR, "slime_shiny_sheet.png")
+        if os.path.exists(shiny_meta) and os.path.exists(shiny_img):
+            cls._shiny_anims, cls._shiny_anims_flipped, _ = cls._load_sheet_pair(
+                "slime_shiny_sheet.json", "slime_shiny_sheet.png"
+            )
+        else:
+            cls._shiny_anims = cls._anims
+            cls._shiny_anims_flipped = cls._anims_flipped
 
     def _set_state(self, state):
         if self.state != state:
@@ -62,12 +102,18 @@ class Statue:
         self.facing_right = True
         self.set_round(1)
 
+    def _apply_variant(self, is_shiny=None):
+        if is_shiny is None:
+            is_shiny = random.random() < SHINY_SLIME_CHANCE
+        self.is_shiny = bool(is_shiny)
+        self._announced_shiny = False
+        self.max_hp, self.reward, self.move_speed = compute_slime_stats(self.level, self.is_shiny)
+        self.hp = self.max_hp
+        self.radius = self.base_radius + (4 if self.is_shiny else 0)
+
     def set_round(self, round_number, spawn_delay=0.0):
         self.level = round_number
-        self.max_hp = max(1, int(round(BASE_HP * (HP_SCALE ** (self.level - 1)))))
-        self.hp = self.max_hp
-        self.reward = max(1, int(round(BASE_REWARD * (REWARD_SCALE ** (self.level - 1)))))
-        self.move_speed = STATUE_SPEED * min(1.50, 1.0 + (self.level - 1) * 0.055)
+        self._apply_variant()
         self.sprint_timer = 0.0
         self.idle_timer = 0.0
         self.spawn_delay = spawn_delay
@@ -127,7 +173,7 @@ class Statue:
         return 0
 
     def _respawn(self):
-        self.hp = self.max_hp
+        self._apply_variant()
         self.sprint_timer = 0.0
         self.spawn_delay = random.uniform(0.50, 1.00)
         self.spawn_from_forest()
@@ -137,6 +183,10 @@ class Statue:
         if self.spawn_delay > 0:
             self.spawn_delay -= dt
             return
+
+        if self.is_shiny and not self._announced_shiny:
+            self._announced_shiny = True
+            audio.play_shiny_spawn()
 
         info = self._anim_meta[self.state]
         self.anim_timer += dt
@@ -208,7 +258,11 @@ class Statue:
     def draw(self, screen, offset=(0, 0)):
         if self.spawn_delay > 0:
             return
-        frames = self._anims[self.state] if self.facing_right else self._anims_flipped[self.state]
+        if self.is_shiny and self._shiny_anims is not None:
+            anim_set = self._shiny_anims if self.facing_right else self._shiny_anims_flipped
+        else:
+            anim_set = self._anims if self.facing_right else self._anims_flipped
+        frames = anim_set[self.state]
         sprite = frames[min(self.frame_index, len(frames) - 1)]
         cx = int(self.x + offset[0])
         cy = int(self.y - 12 + offset[1])
