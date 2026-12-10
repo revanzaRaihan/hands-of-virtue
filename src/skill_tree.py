@@ -4,6 +4,7 @@ import math
 import pygame
 from settings import WIDTH, HEIGHT, ASSETS_DIR, GOLD_COLOR, PASS_COLOR, FAIL_COLOR, TEXT_COLOR
 from fonts import get_font
+from audio import audio
 
 
 class TomeNode:
@@ -391,6 +392,10 @@ class SkillTree:
 
     def update(self, dt, mouse_pos):
         self.time += dt
+        prev_node = self.hovered_node
+        prev_buy = self.hovered_buy
+        prev_arrow = self.hovered_arrow
+
         self.hovered_node = None
         self.hovered_buy = False
         self.hovered_arrow = 0
@@ -421,21 +426,31 @@ class SkillTree:
         if self.selected_node and self.buy_rect.collidepoint(mouse_pos):
             self.hovered_buy = True
 
+        if (
+            (self.hovered_node is not None and self.hovered_node is not prev_node)
+            or (self.hovered_buy and not prev_buy)
+            or (self.hovered_arrow != 0 and self.hovered_arrow != prev_arrow)
+        ):
+            audio.play_hover()
+
     def handle_click(self, pos, round_mgr):
         if self.flip_active:
             return False
 
         if self.prev_page_rect.collidepoint(pos):
             self._start_flip(-1, round_mgr)
+            audio.play("page_flip")
             return True
         if self.next_page_rect.collidepoint(pos):
             self._start_flip(1, round_mgr)
+            audio.play("page_flip")
             return True
 
         for node in self._cur_path()["nodes"]:
             if node.is_hovered(pos):
                 self.selected_node = node
                 node.pop = 0.6
+                audio.play("node_select")
                 return True
 
         if self.selected_node and self.buy_rect.collidepoint(pos):
@@ -443,8 +458,12 @@ class SkillTree:
                 round_mgr.total_coins -= self.selected_node.cost
                 self.selected_node.bought = True
                 self.selected_node.pop = 1.0
+                audio.play_upgrade(is_keystone=(self.selected_node.tier == "major"))
                 return True
+            audio.play_deny()
+            return False
 
+        audio.play_click()
         return False
 
     def _wrap_text(self, font, text, max_w):

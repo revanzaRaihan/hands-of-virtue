@@ -5,6 +5,7 @@ import random
 import pygame
 from settings import WIDTH, HEIGHT, ASSETS_DIR, GOLD_COLOR, PASS_COLOR, TEXT_COLOR
 from fonts import get_font
+from audio import audio
 
 
 class GuildMenu:
@@ -76,11 +77,13 @@ class GuildMenu:
         self.full_text = ""
         self.shown_chars = 0.0
         self.type_speed = 42.0
+        self._prev_shown_int = 0
 
         self.selected_opt = 0
         self.opt_rects = []
         self.btn_back = pygame.Rect(20, 18, 134, 40)
         self.back_hovered = False
+        self._prev_back_hovered = False
 
         self.chat_lines = [
             "The slimes get denser every morning. Don't skimp on your upgrades.",
@@ -179,6 +182,7 @@ class GuildMenu:
     def _set_dialogue(self, text):
         self.full_text = text
         self.shown_chars = 0.0
+        self._prev_shown_int = 0
         self.lady_state = "talk"
         self.l_idx = 0
         self.l_timer = 0.0
@@ -189,6 +193,7 @@ class GuildMenu:
         self.pending_action = None
         self.book_anim = 0.0
         self.selected_opt = 0
+        self._prev_back_hovered = False
 
         self.cam_x = WIDTH * 0.5
         self.cam_y = HEIGHT * 0.5
@@ -200,6 +205,9 @@ class GuildMenu:
             f"Rough shift? Your {round_mgr.bill}g tab is cleared. Want to look through the Guild Tome?",
         ]
         self._set_dialogue(random.choice(lines))
+        self._scroll_open_sfx_played = False
+        audio.set_bgm_duck(1.0)
+        audio.play_bgm("guild", fade_sec=0.85)
 
     def _get_options(self, round_mgr):
         return [
@@ -237,6 +245,12 @@ class GuildMenu:
 
         if self.mode == "DIALOGUE" and self.shown_chars < len(self.full_text):
             self.shown_chars = min(len(self.full_text), self.shown_chars + self.type_speed * dt)
+            cur_int = int(self.shown_chars)
+            if cur_int > self._prev_shown_int:
+                ch = self.full_text[cur_int - 1]
+                if ch.isalnum():
+                    audio.play_lady_talk(sad=False)
+                self._prev_shown_int = cur_int
             self.lady_state = "talk"
         else:
             if self.lady_state != "idle":
@@ -251,6 +265,9 @@ class GuildMenu:
             self.l_idx = (self.l_idx + 1) % len(self.lady_anims[self.lady_state])
 
         if self.mode == "SCROLL_OPENING":
+            if not getattr(self, "_scroll_open_sfx_played", False):
+                self._scroll_open_sfx_played = True
+                audio.play("scroll_open")
             self.target_cam_x = WIDTH * 0.5
             self.target_cam_y = HEIGHT * 0.47
             self.target_cam_zoom = 1.10
@@ -264,7 +281,9 @@ class GuildMenu:
             self.target_cam_zoom = 1.10
             for i, rect in enumerate(self.opt_rects):
                 if rect.collidepoint(mouse_pos):
-                    self.selected_opt = i
+                    if self.selected_opt != i:
+                        self.selected_opt = i
+                        audio.play_hover()
                     break
 
         elif self.mode == "SCROLL_CLOSING":
@@ -275,10 +294,14 @@ class GuildMenu:
                 if action == "OPEN_BOOK":
                     self.mode = "BOOK_OPENING"
                     self.book_anim = 0.0
+                    audio.play("tome_open")
+                    audio.set_bgm_duck(0.68)
                 elif action == "NEXT_DAY":
+                    audio.set_bgm_duck(1.0)
                     return "NEXT_DAY"
                 else:
                     self.mode = "SCROLL_OPENING"
+                    self._scroll_open_sfx_played = False
 
         elif self.mode == "BOOK_OPENING":
             self.book_anim = min(1.0, self.book_anim + dt * 1.35)
@@ -294,6 +317,9 @@ class GuildMenu:
             self.target_cam_zoom = 2.15
             skill_tree.update(dt, mouse_pos)
             self.back_hovered = self.btn_back.collidepoint(mouse_pos)
+            if self.back_hovered and not self._prev_back_hovered:
+                audio.play_hover()
+            self._prev_back_hovered = self.back_hovered
 
         elif self.mode == "BOOK_CLOSING":
             self.book_anim = max(0.0, self.book_anim - dt * 1.65)
@@ -303,6 +329,8 @@ class GuildMenu:
             if self.book_anim <= 0.0:
                 self.mode = "SCROLL_OPENING"
                 self.scroll_anim = 0.0
+                self._scroll_open_sfx_played = False
+                audio.set_bgm_duck(1.0)
 
         lerp = min(1.0, dt * 6.5)
         self.cam_x += (self.target_cam_x - self.cam_x) * lerp
@@ -314,15 +342,20 @@ class GuildMenu:
         if action_id == "OPEN_BOOK":
             self.pending_action = "OPEN_BOOK"
             self.mode = "SCROLL_CLOSING"
+            audio.play_confirm()
+            audio.play("scroll_close")
             return "CLICK"
         elif action_id == "CHAT":
             line = self.chat_lines[self.chat_idx % len(self.chat_lines)]
             self.chat_idx += 1
             self._set_dialogue(line)
+            audio.play_click()
             return "CLICK"
         elif action_id == "NEXT_DAY":
             self.pending_action = "NEXT_DAY"
             self.mode = "SCROLL_CLOSING"
+            audio.play_confirm()
+            audio.play("scroll_close")
             return "CLICK"
         return None
 
@@ -334,12 +367,19 @@ class GuildMenu:
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
                     self.mode = "BOOK_CLOSING"
+                    audio.play_back()
+                    audio.play("tome_close")
                     return "CLICK"
                 elif event.key == pygame.K_SPACE:
+                    audio.play_confirm()
+                    audio.play("tome_close")
+                    audio.set_bgm_duck(1.0)
                     return "NEXT_DAY"
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 if self.btn_back.collidepoint(event.pos):
                     self.mode = "BOOK_CLOSING"
+                    audio.play_back()
+                    audio.play("tome_close")
                     return "CLICK"
                 elif skill_tree.handle_click(event.pos, round_mgr):
                     return "BOUGHT"
@@ -352,24 +392,35 @@ class GuildMenu:
             if typing:
                 if event.key in (pygame.K_SPACE, pygame.K_RETURN):
                     self.shown_chars = len(self.full_text)
+                    self._prev_shown_int = len(self.full_text)
+                    audio.play_click()
                 return None
 
             if event.key in (pygame.K_UP, pygame.K_w):
-                self.selected_opt = (self.selected_opt - 1) % len(options)
+                new_opt = (self.selected_opt - 1) % len(options)
+                if new_opt != self.selected_opt:
+                    self.selected_opt = new_opt
+                    audio.play_hover()
             elif event.key in (pygame.K_DOWN, pygame.K_s):
-                self.selected_opt = (self.selected_opt + 1) % len(options)
+                new_opt = (self.selected_opt + 1) % len(options)
+                if new_opt != self.selected_opt:
+                    self.selected_opt = new_opt
+                    audio.play_hover()
             elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
                 return self._trigger_option(options[self.selected_opt][0])
 
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             if typing:
                 self.shown_chars = len(self.full_text)
+                self._prev_shown_int = len(self.full_text)
+                audio.play_click()
                 return None
 
             for i, rect in enumerate(self.opt_rects):
                 if rect.collidepoint(event.pos):
                     self.selected_opt = i
                     return self._trigger_option(options[i][0])
+            audio.play_click()
 
         return None
 

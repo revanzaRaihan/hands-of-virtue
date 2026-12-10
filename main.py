@@ -22,6 +22,7 @@ from guild import GuildMenu
 from gameover_cutscene import GameOverCutscene
 from effects import FloatingText, ImpactRing, Particle, ScreenShake, SpriteVFX
 from ui import draw_hud, get_coin_ui_pos
+from audio import audio
 
 
 def blit_zoomed(screen, world_surf, zoom):
@@ -56,7 +57,11 @@ def get_nearest_target(mouse_pos, mobs):
 
 
 def main():
+    audio.pre_init()
     pygame.init()
+    audio.init()
+    audio.play_bgm("title", fade_sec=0.8)
+
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
     pygame.display.set_caption("Hands of Virtue")
     pygame.mouse.set_visible(False)
@@ -135,6 +140,9 @@ def main():
                         if any(math.hypot(other.x - dm.x, other.y - dm.y) <= splash_r for dm in direct_mobs):
                             targets.append((other, splash_dmg, False))
 
+            has_splash = (impact_r > 0) or (len(targets) > len(direct_mobs))
+            audio.play_punch_hit(is_crit=is_crit, is_rapid=is_rapid, has_splash=has_splash)
+
             for target_mob, dealt, is_direct in targets:
                 reward = target_mob.take_damage(dealt)
                 txt = f"{dealt}!" if (is_direct and is_crit) else f"-{dealt}"
@@ -143,12 +151,14 @@ def main():
 
                 if reward > 0:
                     round_mgr.register_kill()
+                    audio.play_slime_kill(combo=round_mgr.combo)
                     final_reward = int(reward * round_mgr.get_multiplier() * skill_tree.get_coin_mult())
                     coins.extend(spawn_slime_loot(target_mob.x, target_mob.y, final_reward))
                     shake.trigger(12, 0.22)
                     vfx_list.append(SpriteVFX(target_mob.x, target_mob.y, variant="kill", scale=1.45))
                     effects.append(FloatingText(f"+{final_reward}g", target_mob.x, target_mob.y - 40, GOLD_COLOR))
         else:
+            audio.play_punch_whiff(is_rapid=is_rapid)
             vfx_list.append(SpriteVFX(strike_pos[0], strike_pos[1], variant="whiff", scale=0.85))
 
     while True:
@@ -159,6 +169,22 @@ def main():
             if event.type == pygame.QUIT:
                 pygame.quit()
                 sys.exit()
+
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_m:
+                    audio.toggle_mute()
+                    continue
+                elif event.key == pygame.K_n:
+                    audio.toggle_bgm_mute()
+                    continue
+                elif event.key in (pygame.K_MINUS, pygame.K_LEFTBRACKET):
+                    audio.adjust_master_volume(-0.1)
+                    audio.play_click()
+                    continue
+                elif event.key in (pygame.K_EQUALS, pygame.K_RIGHTBRACKET):
+                    audio.adjust_master_volume(0.1)
+                    audio.play_click()
+                    continue
 
             if in_start_screen:
                 hand.set_mode("ui")
@@ -215,6 +241,7 @@ def main():
                     coins.clear()
 
         if in_start_screen:
+            audio.update(dt)
             hand.set_mode("ui")
             if start_screen.update(dt, mouse_pos) == "START":
                 in_start_screen = False
@@ -225,6 +252,7 @@ def main():
             pygame.display.flip()
             continue
 
+        audio.update(dt)
         env.update(dt, mouse_pos)
         lighting.update(dt)
 
@@ -325,6 +353,7 @@ def main():
             gained = c.update(magnet_dt if c.state in ("REST", "FLY") else dt, coin_target)
             if gained > 0:
                 round_mgr.add_coins(gained)
+                audio.play_coin_collect(c.tier)
             if c.is_collected():
                 coins.remove(c)
 

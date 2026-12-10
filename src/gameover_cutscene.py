@@ -4,6 +4,7 @@ import math
 import pygame
 from settings import WIDTH, HEIGHT, ASSETS_DIR, GOLD_COLOR, FAIL_COLOR, TEXT_COLOR
 from fonts import get_font
+from audio import audio
 
 
 class GameOverCutscene:
@@ -53,9 +54,12 @@ class GameOverCutscene:
         self.line_idx = 0
         self.shown_chars = 0.0
         self.type_speed = 38.0
+        self._prev_shown_int = 0
+        self._step_timer = 0.0
 
         self.btn_restart = pygame.Rect(WIDTH // 2 - 110, HEIGHT - 76, 220, 42)
         self.restart_hovered = False
+        self._prev_restart_hovered = False
 
     def _set_lady_state(self, state):
         if self.lady_state != state:
@@ -135,6 +139,10 @@ class GameOverCutscene:
         ]
         self.line_idx = 0
         self.shown_chars = 0.0
+        self._prev_shown_int = 0
+        self._step_timer = 0.0
+        self._prev_restart_hovered = False
+        audio.stop_bgm(fade_sec=0.40)
 
     def update(self, dt, mouse_pos):
         self.time += dt
@@ -160,9 +168,14 @@ class GameOverCutscene:
             self.cam_x = WIDTH * 0.56 + (WIDTH * 0.50 - WIDTH * 0.56) * eased
             self.cam_y = HEIGHT * 0.46 + (HEIGHT * 0.42 - HEIGHT * 0.46) * eased
             self.cam_zoom = 1.18 + (1.42 - 1.18) * eased
+            self._step_timer += dt
+            if self._step_timer >= 0.34 and t < 0.92:
+                self._step_timer -= 0.34
+                audio.play("footstep")
             if t >= 1.0:
                 self.state = "SCROLL_OPEN"
                 self.state_timer = 0.0
+                audio.play("scroll_open")
 
         elif self.state == "SCROLL_OPEN":
             self.scroll_anim = min(1.0, self.scroll_anim + dt * 2.6)
@@ -170,12 +183,19 @@ class GameOverCutscene:
                 self.state = "DIALOGUE"
                 self.state_timer = 0.0
                 self.shown_chars = 0.0
+                self._prev_shown_int = 0
                 self._set_lady_state("talk")
 
         elif self.state == "DIALOGUE":
             cur_line = self.lines[self.line_idx]
             if self.shown_chars < len(cur_line):
                 self.shown_chars = min(len(cur_line), self.shown_chars + self.type_speed * dt)
+                cur_int = int(self.shown_chars)
+                if cur_int > self._prev_shown_int:
+                    ch = cur_line[cur_int - 1]
+                    if ch.isalnum():
+                        audio.play_lady_talk(sad=True)
+                    self._prev_shown_int = cur_int
                 self._set_lady_state("talk")
             else:
                 self._set_lady_state("idle")
@@ -194,6 +214,8 @@ class GameOverCutscene:
                 self.state_timer = 0.0
                 self.alley_idx = 0
                 self.alley_timer = 0.0
+                audio.play("door_close")
+                audio.play_bgm("gameover", fade_sec=0.90)
 
         elif self.state in ("ALLEY_FADE_IN", "ALLEY_LOOP"):
             self.alley_timer += dt
@@ -209,6 +231,9 @@ class GameOverCutscene:
                     self.state_timer = 0.0
             else:
                 self.restart_hovered = self.btn_restart.collidepoint(mouse_pos)
+                if self.restart_hovered and not self._prev_restart_hovered:
+                    audio.play_hover()
+                self._prev_restart_hovered = self.restart_hovered
 
     def handle_event(self, event):
         if self.state == "DIALOGUE":
@@ -220,24 +245,34 @@ class GameOverCutscene:
                 cur_line = self.lines[self.line_idx]
                 if self.shown_chars < len(cur_line):
                     self.shown_chars = len(cur_line)
+                    self._prev_shown_int = len(cur_line)
                     self._set_lady_state("idle")
+                    audio.play_click()
                 else:
                     self.line_idx += 1
                     if self.line_idx >= len(self.lines):
                         self.state = "SCROLL_CLOSE"
                         self.state_timer = 0.0
                         self._set_lady_state("idle")
+                        audio.play("scroll_close")
                     else:
                         self.shown_chars = 0.0
+                        self._prev_shown_int = 0
                         self._set_lady_state("talk")
+                        audio.play_click()
                 return "CLICK"
 
         elif self.state == "ALLEY_LOOP":
             if event.type == pygame.KEYDOWN and event.key in (pygame.K_r, pygame.K_SPACE, pygame.K_RETURN):
+                audio.play_confirm()
+                audio.stop_bgm(fade_sec=0.35)
                 return "RESTART"
             if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 if self.btn_restart.collidepoint(event.pos):
+                    audio.play_confirm()
+                    audio.stop_bgm(fade_sec=0.35)
                     return "RESTART"
+                audio.play_click()
 
         return None
 

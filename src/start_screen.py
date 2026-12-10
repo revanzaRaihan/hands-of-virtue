@@ -4,6 +4,7 @@ import random
 import pygame
 from settings import WIDTH, HEIGHT, ASSETS_DIR
 from fonts import get_font
+from audio import audio
 
 
 class StartScreen:
@@ -84,7 +85,9 @@ class StartScreen:
 
             for i, rect in enumerate(self.opt_rects):
                 if rect.collidepoint(mouse_pos):
-                    self.selected = i
+                    if self.selected != i:
+                        self.selected = i
+                        audio.play_hover()
                     break
 
         elif self.state == "FADING_OUT":
@@ -97,8 +100,11 @@ class StartScreen:
     def _activate(self, action_id):
         if action_id == "PLAY":
             self.state = "FADING_OUT"
+            audio.play_start_game()
+            audio.stop_bgm(fade_sec=0.55)
             return "CLICK"
         elif action_id == "QUIT":
+            audio.play_back()
             return "QUIT"
         return None
 
@@ -108,12 +114,19 @@ class StartScreen:
 
         if event.type == pygame.KEYDOWN:
             if event.key in (pygame.K_UP, pygame.K_w):
-                self.selected = (self.selected - 1) % len(self.options)
+                new_sel = (self.selected - 1) % len(self.options)
+                if new_sel != self.selected:
+                    self.selected = new_sel
+                    audio.play_hover()
             elif event.key in (pygame.K_DOWN, pygame.K_s):
-                self.selected = (self.selected + 1) % len(self.options)
+                new_sel = (self.selected + 1) % len(self.options)
+                if new_sel != self.selected:
+                    self.selected = new_sel
+                    audio.play_hover()
             elif event.key in (pygame.K_SPACE, pygame.K_RETURN):
                 return self._activate(self.options[self.selected][0])
             elif event.key == pygame.K_ESCAPE:
+                audio.play_back()
                 return "QUIT"
 
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
@@ -121,6 +134,7 @@ class StartScreen:
                 if rect.collidepoint(event.pos):
                     self.selected = i
                     return self._activate(self.options[i][0])
+            audio.play_click()
 
         return None
 

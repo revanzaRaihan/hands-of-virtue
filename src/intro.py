@@ -3,6 +3,7 @@ import math
 import pygame
 from settings import WIDTH, HEIGHT, ASSETS_DIR, TEXT_COLOR, GOLD_COLOR
 from fonts import get_font
+from audio import audio
 
 
 BILL_STORIES = [
@@ -86,6 +87,9 @@ class RoundIntro:
         self.note_time = 0.0
         self.timer = 0.0
         self.active = True
+        self._slide_sfx_played = False
+        self._grip_sfx_played = False
+        self._last_countdown_idx = -1
 
         if round_number <= len(BILL_STORIES):
             self.note_heading, self.note_body = BILL_STORIES[round_number - 1]
@@ -100,12 +104,15 @@ class RoundIntro:
         if not self.active or self.phase != "NOTE":
             return False
         if self.hands_t < 0.75:
+            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                audio.play_click()
             return False
         if (event.type == pygame.KEYDOWN and event.key in (pygame.K_SPACE, pygame.K_RETURN)) or (
             event.type == pygame.MOUSEBUTTONDOWN and event.button == 1
         ):
             self.phase = "NOTE_EXIT"
             self.exit_t = 0.0
+            audio.play("paper_dismiss")
             return True
         return False
 
@@ -115,9 +122,15 @@ class RoundIntro:
 
         if self.phase == "NOTE":
             self.note_time += dt
+            if not self._slide_sfx_played:
+                self._slide_sfx_played = True
+                audio.play("paper_slide")
             if self.slide_t < 1.0:
                 self.slide_t = min(1.0, self.slide_t + dt * 1.85)
             else:
+                if not self._grip_sfx_played:
+                    self._grip_sfx_played = True
+                    audio.play("paper_grip")
                 self.hands_t = min(1.0, self.hands_t + dt * 2.8)
             return False
 
@@ -126,9 +139,17 @@ class RoundIntro:
             if self.exit_t >= 1.0:
                 self.phase = "COUNTDOWN"
                 self.timer = 0.0
+                self._last_countdown_idx = -1
             return False
 
         self.timer += dt
+        idx = min(len(self.steps) - 1, int(self.timer / self.step_duration))
+        if idx != self._last_countdown_idx:
+            self._last_countdown_idx = idx
+            audio.play_countdown(idx)
+            if idx == len(self.steps) - 1:
+                audio.play_bgm("battle", fade_sec=0.35)
+
         if self.timer >= self.total_duration:
             self.timer = self.total_duration
             self.active = False

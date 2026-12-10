@@ -1,4 +1,5 @@
 from settings import ROUND_DURATION, BASE_BILL, BILL_SCALE
+from audio import audio
 
 
 class RoundManager:
@@ -18,6 +19,7 @@ class RoundManager:
         self.combo_duration = 3.2
         self.combo_pop = 0.0
         self.state = "INTRO"
+        self._last_warn_sec = None
 
     def calculate_bill(self):
         return int(BASE_BILL * (BILL_SCALE ** (self.round_number - 1)))
@@ -56,24 +58,35 @@ class RoundManager:
         if self.combo > 0:
             self.combo_timer -= dt
             if self.combo_timer <= 0:
+                if self.combo >= 2:
+                    audio.play_combo_break()
                 self.reset_combo()
 
         if self.combo_pop > 0:
             self.combo_pop = max(0.0, self.combo_pop - dt * 6.0)
 
         self.time_left -= dt
+        if 0.0 < self.time_left <= 10.0:
+            sec = int(self.time_left + 0.999)
+            if sec != self._last_warn_sec and sec >= 1:
+                self._last_warn_sec = sec
+                audio.play_timer_tick(sec)
+
         if self.time_left <= 0:
             self.time_left = 0
             self.reset_combo()
             self.state = "DAY_ENDING"
+            audio.play("day_end_bell")
 
     def settle_day(self):
         self.total_coins += self.round_coins
         if self.total_coins >= self.bill:
             self.total_coins -= self.bill
             self.state = "ROUND_END"
+            audio.play("bill_paid")
         else:
             self.state = "GAME_OVER"
+            audio.play("bill_failed")
 
     def next_round(self, duration=None, combo_duration=None):
         self.round_number += 1
@@ -86,3 +99,4 @@ class RoundManager:
         self.bill = self.calculate_bill()
         self.reset_combo()
         self.state = "INTRO"
+        self._last_warn_sec = None

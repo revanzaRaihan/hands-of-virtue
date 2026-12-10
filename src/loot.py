@@ -4,6 +4,7 @@ import math
 import random
 import pygame
 from settings import ASSETS_DIR
+from audio import audio
 
 
 class CoinDrop:
@@ -74,6 +75,7 @@ class CoinDrop:
                 if self.bounces < 2 and abs(self.vz) > 55.0:
                     self.vz = -self.vz * 0.45
                     self.bounces += 1
+                    audio.play_coin_bounce()
                 else:
                     self.vz = 0.0
                     self.state = "REST"

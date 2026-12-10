@@ -34,3 +34,9 @@ REWARD_SCALE = 1.25
 # Bill Scaling
 BASE_BILL = 25
 BILL_SCALE = 1.6
+
+# Audio
+AUDIO_DIR = os.path.join(ASSETS_DIR, "audio")
+MASTER_VOLUME = 0.85
+BGM_VOLUME = 0.42
+SFX_VOLUME = 0.78

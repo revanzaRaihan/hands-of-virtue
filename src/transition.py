@@ -3,6 +3,7 @@ import math
 import pygame
 from settings import WIDTH, HEIGHT, ASSETS_DIR, GOLD_COLOR, TEXT_COLOR
 from fonts import get_font
+from audio import audio
 
 
 def _lerp_color(c1, c2, t):
@@ -157,6 +158,8 @@ class DayEndTransition:
         self.timer = 0.0
         self.time = 0.0
         self.midpoint_fired = False
+        audio.stop_bgm(fade_sec=0.45)
+        audio.play("scroll_open")
 
     def is_active(self):
         return self.state != "IDLE"
@@ -183,6 +186,7 @@ class DayEndTransition:
             if self.timer >= self.hold_dur:
                 self.state = "ROLL_OUT"
                 self.timer = 0.0
+                audio.play("scroll_close")
 
         elif self.state == "ROLL_OUT":
             if self.timer >= self.roll_out_dur:
@@ -373,6 +377,7 @@ class DawnTransition:
         self.state = "FADE_IN"
         self.timer = 0.0
         self.midpoint_fired = False
+        audio.stop_bgm(fade_sec=0.50)
 
     def is_active(self):
         return self.state != "IDLE"
@@ -391,6 +396,7 @@ class DawnTransition:
             if self.timer >= self.fade_in_dur:
                 self.state = "DAWN_PLAY"
                 self.timer = 0.0
+                audio.play("dawn_chime")
                 if not self.midpoint_fired:
                     self.midpoint_fired = True
                     return "MIDPOINT"
