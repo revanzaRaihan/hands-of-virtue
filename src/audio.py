@@ -218,12 +218,31 @@ class AudioManager:
         self._apply_bgm_volume()
         return self.bgm_muted
 
-    def adjust_master_volume(self, delta):
-        self.master_volume = max(0.0, min(1.0, round(self.master_volume + delta, 2)))
+    def set_master_volume(self, value):
+        self.master_volume = max(0.0, min(1.0, round(float(value), 2)))
         if self.master_volume > 0.0 and self.muted:
             self.muted = False
         self._apply_bgm_volume()
         return self.master_volume
+
+    def set_bgm_volume(self, value):
+        self.bgm_volume = max(0.0, min(1.0, round(float(value), 2)))
+        if self.bgm_volume > 0.0 and self.bgm_muted:
+            self.bgm_muted = False
+        self._apply_bgm_volume()
+        return self.bgm_volume
+
+    def set_sfx_volume(self, value):
+        self.sfx_volume = max(0.0, min(1.0, round(float(value), 2)))
+        return self.sfx_volume
+
+    def set_muted(self, muted):
+        self.muted = bool(muted)
+        self._apply_bgm_volume()
+        return self.muted
+
+    def adjust_master_volume(self, delta):
+        return self.set_master_volume(self.master_volume + delta)
 
     def set_bgm_duck(self, factor):
         self._bgm_target_duck = max(0.0, min(1.0, float(factor)))

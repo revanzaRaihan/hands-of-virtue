@@ -6,6 +6,7 @@ import pygame
 from settings import WIDTH, HEIGHT, ASSETS_DIR, GOLD_COLOR, PASS_COLOR, TEXT_COLOR
 from fonts import get_font
 from audio import audio
+from settings_menu import draw_settings_badge
 
 
 class GuildMenu:
@@ -84,6 +85,9 @@ class GuildMenu:
         self.btn_back = pygame.Rect(20, 18, 134, 40)
         self.back_hovered = False
         self._prev_back_hovered = False
+        self.btn_settings = pygame.Rect(164, 18, 40, 40)
+        self.settings_hovered = False
+        self._prev_settings_hovered = False
 
         self.chat_lines = [
             "The slimes get denser every morning. Don't skimp on your upgrades.",
@@ -194,6 +198,8 @@ class GuildMenu:
         self.book_anim = 0.0
         self.selected_opt = 0
         self._prev_back_hovered = False
+        self.settings_hovered = False
+        self._prev_settings_hovered = False
 
         self.cam_x = WIDTH * 0.5
         self.cam_y = HEIGHT * 0.5
@@ -279,6 +285,10 @@ class GuildMenu:
             self.target_cam_x = WIDTH * 0.5
             self.target_cam_y = HEIGHT * 0.47
             self.target_cam_zoom = 1.10
+            self.settings_hovered = self.btn_settings.collidepoint(mouse_pos)
+            if self.settings_hovered and not self._prev_settings_hovered:
+                audio.play_hover()
+            self._prev_settings_hovered = self.settings_hovered
             for i, rect in enumerate(self.opt_rects):
                 if rect.collidepoint(mouse_pos):
                     if self.selected_opt != i:
@@ -320,6 +330,10 @@ class GuildMenu:
             if self.back_hovered and not self._prev_back_hovered:
                 audio.play_hover()
             self._prev_back_hovered = self.back_hovered
+            self.settings_hovered = self.btn_settings.collidepoint(mouse_pos)
+            if self.settings_hovered and not self._prev_settings_hovered:
+                audio.play_hover()
+            self._prev_settings_hovered = self.settings_hovered
 
         elif self.mode == "BOOK_CLOSING":
             self.book_anim = max(0.0, self.book_anim - dt * 1.65)
@@ -381,6 +395,8 @@ class GuildMenu:
                     audio.play_back()
                     audio.play("tome_close")
                     return "CLICK"
+                elif self.btn_settings.collidepoint(event.pos):
+                    return "SETTINGS"
                 elif skill_tree.handle_click(event.pos, round_mgr):
                     return "BOUGHT"
             return None
@@ -410,6 +426,9 @@ class GuildMenu:
                 return self._trigger_option(options[self.selected_opt][0])
 
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if self.btn_settings.collidepoint(event.pos):
+                return "SETTINGS"
+
             if typing:
                 self.shown_chars = len(self.full_text)
                 self._prev_shown_int = len(self.full_text)
@@ -457,6 +476,9 @@ class GuildMenu:
         screen.blit(self.icon_day, (left_rect.x + 12, left_rect.centery - self.icon_day.get_height() // 2))
         screen.blit(day_surf, (left_rect.x + 12 + self.icon_day.get_width() + 10, left_rect.centery - day_surf.get_height() // 2 + 1))
 
+        self.btn_settings = pygame.Rect(left_rect.right + 10, 18, 40, 40)
+        draw_settings_badge(screen, self.btn_settings, hovered=self.settings_hovered)
+
         gold_surf = self.hud_font.render(f"{round_mgr.total_coins}g", True, GOLD_COLOR)
         right_w = max(112, 12 + self.icon_pouch.get_width() + 10 + gold_surf.get_width() + 16)
         right_rect = pygame.Rect(WIDTH - right_w - 20, 18, right_w, 40)
@@ -469,6 +491,8 @@ class GuildMenu:
         screen.blit(self.icon_back, (self.btn_back.x + 12, self.btn_back.centery - self.icon_back.get_height() // 2))
         lbl = self.hud_font.render("CLOSE", True, GOLD_COLOR if self.back_hovered else (242, 228, 198))
         screen.blit(lbl, (self.btn_back.x + 40, self.btn_back.centery - lbl.get_height() // 2 + 1))
+        self.btn_settings = pygame.Rect(self.btn_back.right + 10, 18, 40, 40)
+        draw_settings_badge(screen, self.btn_settings, hovered=self.settings_hovered)
 
     def _draw_scroll_box(self, screen, round_mgr):
         if self.scroll_anim <= 0.01:

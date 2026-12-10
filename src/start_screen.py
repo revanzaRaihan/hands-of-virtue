@@ -26,9 +26,9 @@ class StartScreen:
         self.menu_font = get_font(22, bold=True)
 
         # Classic dark RPG menu box (like Fear & Hunger)
-        self.options = [("PLAY", "New Game"), ("QUIT", "Quit")]
+        self.options = [("PLAY", "New Game"), ("SETTINGS", "Settings"), ("QUIT", "Quit")]
         self.selected = 0
-        self.menu_box = pygame.Rect(WIDTH // 2 - 115, HEIGHT // 2 + 78, 230, 96)
+        self.menu_box = pygame.Rect(WIDTH // 2 - 115, HEIGHT // 2 + 64, 230, 134)
         self.opt_rects = [
             pygame.Rect(self.menu_box.x + 12, self.menu_box.y + 12 + i * 38, self.menu_box.w - 24, 34)
             for i in range(len(self.options))
@@ -97,12 +97,19 @@ class StartScreen:
 
         return None
 
+    def reset(self):
+        self.state = "ACTIVE"
+        self.fade_alpha = 255.0
+        self.selected = 0
+
     def _activate(self, action_id):
         if action_id == "PLAY":
             self.state = "FADING_OUT"
             audio.play_start_game()
             audio.stop_bgm(fade_sec=0.55)
             return "CLICK"
+        elif action_id == "SETTINGS":
+            return "SETTINGS"
         elif action_id == "QUIT":
             audio.play_back()
             return "QUIT"

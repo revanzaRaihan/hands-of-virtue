@@ -3,6 +3,7 @@ import colorsys
 import pygame
 from settings import *
 from fonts import get_font
+from settings_menu import draw_settings_badge
 
 _assets = None
 
@@ -30,6 +31,10 @@ def _load_ui_assets():
 
 def get_coin_ui_pos():
     return (WIDTH - 116 - 14 + 19, 12 + 32 + 8 + 18)
+
+
+def get_settings_ui_rect():
+    return pygame.Rect(14, 12, 82, 34)
 
 
 def _slide_offset(progress, delay=0.0, distance=180, direction=1):
@@ -126,7 +131,7 @@ def _draw_combo_pixel(screen, ui, round_mgr):
     screen.blit(scaled, (cx, cy))
 
 
-def draw_hud(screen, font, round_mgr, damage=None, slide_progress=1.0):
+def draw_hud(screen, font, round_mgr, damage=None, slide_progress=1.0, settings_hovered=False):
     if slide_progress <= 0.0:
         return
 
@@ -135,6 +140,10 @@ def draw_hud(screen, font, round_mgr, damage=None, slide_progress=1.0):
     med_font = ui["med_font"]
 
     margin_r = 14
+
+    s_rect = get_settings_ui_rect().copy()
+    s_rect.x += _slide_offset(slide_progress, 0.04, 160, direction=1)
+    draw_settings_badge(screen, s_rect, hovered=settings_hovered, label="ESC", font=ui["small_font"])
 
     tp = ui["timer_panel"]
     tx = WIDTH - tp.get_width() - margin_r + _slide_offset(slide_progress, 0.00, 180, direction=-1)

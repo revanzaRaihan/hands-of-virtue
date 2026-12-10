@@ -88,8 +88,17 @@ class ScreenShake:
     def __init__(self):
         self.timer = 0.0
         self.intensity = 0
+        self.enabled = True
+
+    def set_enabled(self, enabled):
+        self.enabled = bool(enabled)
+        if not self.enabled:
+            self.timer = 0.0
+            self.intensity = 0
 
     def trigger(self, intensity, duration):
+        if not self.enabled:
+            return
         if intensity >= self.intensity or self.timer <= 0:
             self.intensity = intensity
             self.timer = duration
@@ -101,7 +110,7 @@ class ScreenShake:
                 self.intensity = 0
 
     def get_offset(self):
-        if self.timer <= 0 or self.intensity <= 0:
+        if not self.enabled or self.timer <= 0 or self.intensity <= 0:
             return (0, 0)
         return (
             random.randint(-self.intensity, self.intensity),

@@ -21,8 +21,9 @@ from skill_tree import SkillTree
 from guild import GuildMenu
 from gameover_cutscene import GameOverCutscene
 from effects import FloatingText, ImpactRing, Particle, ScreenShake, SpriteVFX
-from ui import draw_hud, get_coin_ui_pos
+from ui import draw_hud, get_coin_ui_pos, get_settings_ui_rect
 from audio import audio
+from settings_menu import UserSettings, SettingsMenu
 
 
 def blit_zoomed(screen, world_surf, zoom):
@@ -60,9 +61,24 @@ def main():
     audio.pre_init()
     pygame.init()
     audio.init()
+
+    user_settings = UserSettings()
+    user_settings.load()
+    user_settings.apply_to_audio()
     audio.play_bgm("title", fade_sec=0.8)
 
-    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    def create_display(fullscreen):
+        if fullscreen:
+            try:
+                return pygame.display.set_mode((WIDTH, HEIGHT), pygame.FULLSCREEN | pygame.SCALED)
+            except Exception:
+                try:
+                    return pygame.display.set_mode((WIDTH, HEIGHT), pygame.FULLSCREEN)
+                except Exception:
+                    return pygame.display.set_mode((WIDTH, HEIGHT))
+        return pygame.display.set_mode((WIDTH, HEIGHT))
+
+    screen = create_display(user_settings.fullscreen)
     pygame.display.set_caption("Hands of Virtue")
     pygame.mouse.set_visible(False)
     clock = pygame.time.Clock()
@@ -86,6 +102,17 @@ def main():
     dawn_trans = DawnTransition()
     hand = PunchHand()
     shake = ScreenShake()
+    shake.set_enabled(user_settings.screen_shake)
+
+    def handle_fullscreen_toggle(enabled):
+        nonlocal screen
+        screen = create_display(enabled)
+
+    settings_menu = SettingsMenu(
+        user_settings,
+        on_fullscreen_toggle=handle_fullscreen_toggle,
+        on_shake_toggle=shake.set_enabled,
+    )
 
     effects = []
     rings = []
@@ -93,6 +120,24 @@ def main():
     vfx_list = []
     coins = []
     rapid_punch_cd = 0.0
+    hud_settings_hovered = False
+    prev_hud_settings_hovered = False
+
+    def reset_run():
+        nonlocal mobs, rapid_punch_cd
+        skill_tree.reset()
+        round_mgr.reset()
+        mobs = spawn_wave(round_mgr.round_number)
+        lighting.randomize_atmosphere()
+        intro.reset(round_mgr.round_number, round_mgr.bill)
+        day_end_trans.state = "IDLE"
+        dawn_trans.state = "IDLE"
+        effects.clear()
+        rings.clear()
+        particles.clear()
+        vfx_list.clear()
+        coins.clear()
+        rapid_punch_cd = 0.0
 
     def execute_punch(pos, is_rapid=False):
         rapid_rate = skill_tree.get_rapid_punch_rate() if is_rapid else 0.0
@@ -173,18 +218,37 @@ def main():
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_m:
                     audio.toggle_mute()
+                    user_settings.sync_from_audio(save=True)
                     continue
                 elif event.key == pygame.K_n:
                     audio.toggle_bgm_mute()
                     continue
                 elif event.key in (pygame.K_MINUS, pygame.K_LEFTBRACKET):
                     audio.adjust_master_volume(-0.1)
+                    user_settings.sync_from_audio(save=True)
                     audio.play_click()
                     continue
                 elif event.key in (pygame.K_EQUALS, pygame.K_RIGHTBRACKET):
                     audio.adjust_master_volume(0.1)
+                    user_settings.sync_from_audio(save=True)
                     audio.play_click()
                     continue
+
+            if settings_menu.is_open:
+                hand.set_mode("ui")
+                if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                    hand.click()
+                s_action = settings_menu.handle_event(event)
+                if s_action == "QUIT":
+                    pygame.quit()
+                    sys.exit()
+                elif s_action == "TITLE":
+                    reset_run()
+                    start_screen.reset()
+                    in_start_screen = True
+                    audio.set_bgm_duck(1.0)
+                    audio.play_bgm("title", fade_sec=0.6)
+                continue
 
             if in_start_screen:
                 hand.set_mode("ui")
@@ -193,6 +257,8 @@ def main():
                 action = start_screen.handle_event(event)
                 if action == "CLICK":
                     hand.punch()
+                elif action == "SETTINGS":
+                    settings_menu.open("start")
                 elif action == "QUIT":
                     pygame.quit()
                     sys.exit()
@@ -201,7 +267,21 @@ def main():
             if day_end_trans.is_blocking_input() or dawn_trans.is_blocking_input():
                 continue
 
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                if not (round_mgr.state == "ROUND_END" and guild.mode == "BOOK_OPEN"):
+                    settings_menu.open("ingame")
+                    continue
+
             if round_mgr.state == "INTRO":
+                if (
+                    event.type == pygame.MOUSEBUTTONDOWN
+                    and event.button == 1
+                    and intro.get_hud_progress() >= 0.85
+                    and get_settings_ui_rect().collidepoint(event.pos)
+                ):
+                    hand.click()
+                    settings_menu.open("ingame")
+                    continue
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and intro.phase == "NOTE":
                     hand.click()
                 if intro.handle_event(event):
@@ -209,6 +289,11 @@ def main():
 
             elif round_mgr.state == "PLAYING":
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                    if get_settings_ui_rect().collidepoint(event.pos):
+                        hand.set_mode("ui")
+                        hand.click()
+                        settings_menu.open("ingame")
+                        continue
                     execute_punch(event.pos, is_rapid=False)
                     rapid_rate = skill_tree.get_rapid_punch_rate()
                     rapid_punch_cd = (1.0 / rapid_rate) if rapid_rate > 0.0 else 0.0
@@ -219,6 +304,8 @@ def main():
                 action = guild.handle_event(event, round_mgr, skill_tree)
                 if action in ("BOUGHT", "CLICK"):
                     hand.punch()
+                elif action == "SETTINGS":
+                    settings_menu.open("ingame")
                 elif action == "NEXT_DAY":
                     dawn_trans.start(round_mgr.round_number + 1)
 
@@ -229,133 +316,156 @@ def main():
                 if action == "CLICK":
                     hand.punch()
                 elif action == "RESTART":
-                    skill_tree.reset()
-                    round_mgr.reset()
-                    mobs = spawn_wave(round_mgr.round_number)
-                    lighting.randomize_atmosphere()
-                    intro.reset(round_mgr.round_number, round_mgr.bill)
-                    effects.clear()
-                    rings.clear()
-                    particles.clear()
-                    vfx_list.clear()
-                    coins.clear()
+                    reset_run()
 
         if in_start_screen:
             audio.update(dt)
             hand.set_mode("ui")
-            if start_screen.update(dt, mouse_pos) == "START":
-                in_start_screen = False
-                intro.reset(round_mgr.round_number, round_mgr.bill)
+            if settings_menu.is_open:
+                settings_menu.update(dt, mouse_pos)
+            else:
+                if start_screen.update(dt, mouse_pos) == "START":
+                    in_start_screen = False
+                    intro.reset(round_mgr.round_number, round_mgr.bill)
             hand.update(dt)
             start_screen.draw(screen)
+            if settings_menu.is_open:
+                settings_menu.draw(screen, mouse_pos)
             hand.draw(screen, mouse_pos)
             pygame.display.flip()
             continue
 
         audio.update(dt)
-        env.update(dt, mouse_pos)
-        lighting.update(dt)
 
-        prev_state = round_mgr.state
-        if round_mgr.state == "INTRO":
-            if not dawn_trans.is_active():
-                if intro.update(dt):
-                    round_mgr.start_playing()
-            is_combat_intro = (not dawn_trans.is_active()) and intro.phase == "COUNTDOWN"
-            hand.set_mode("combat" if is_combat_intro else "ui")
-            impact_r = skill_tree.get_impact_radius() if is_combat_intro else 0
-            hovering_mob = is_combat_intro and any(m.is_clicked(mouse_pos, bonus_radius=impact_r) for m in mobs)
-            hand.update(dt, hovering_target=hovering_mob, impact_radius=impact_r)
-        elif round_mgr.state == "PLAYING":
-            round_mgr.update(dt)
-            for mob in mobs:
-                mob.update(dt)
-
-            rapid_rate = skill_tree.get_rapid_punch_rate()
-            if rapid_rate > 0.0 and pygame.mouse.get_pressed()[0]:
-                rapid_punch_cd -= dt
-                if rapid_punch_cd <= 0.0:
-                    execute_punch(mouse_pos, is_rapid=True)
-                    rapid_punch_cd = max(0.03, rapid_punch_cd + 1.0 / rapid_rate)
-            else:
-                rapid_punch_cd = 0.0
-
-            hand.set_mode("combat")
-            impact_r = skill_tree.get_impact_radius()
-            hovering_mob = any(m.is_clicked(mouse_pos, bonus_radius=impact_r) for m in mobs)
-            hand.update(dt, hovering_target=hovering_mob, impact_radius=impact_r)
-        elif round_mgr.state == "DAY_ENDING":
-            hand.set_mode("combat")
-            hand.update(dt, hovering_target=False)
-        elif round_mgr.state == "ROUND_END":
-            if not dawn_trans.is_active() and not day_end_trans.is_active():
-                if guild.update(dt, mouse_pos, skill_tree) == "NEXT_DAY":
-                    dawn_trans.start(round_mgr.round_number + 1)
+        if settings_menu.is_open:
+            settings_menu.update(dt, mouse_pos)
             hand.set_mode("ui")
             hand.update(dt)
-        elif round_mgr.state == "GAME_OVER":
-            if not day_end_trans.is_active():
-                gameover_scene.update(dt, mouse_pos)
-            hand.set_mode("ui")
-            hand.update(dt)
+        else:
+            env.update(dt, mouse_pos)
+            lighting.update(dt)
 
-        if prev_state == "PLAYING" and round_mgr.state == "DAY_ENDING":
-            for c in coins:
-                if not c.is_collected():
-                    round_mgr.add_coins(c.value)
-            coins.clear()
-            day_end_trans.start(round_mgr.round_number)
-
-        if day_end_trans.is_active():
-            if day_end_trans.update(dt) == "MIDPOINT":
-                round_mgr.settle_day()
-                if round_mgr.state == "ROUND_END":
-                    guild.on_enter(round_mgr)
-                elif round_mgr.state == "GAME_OVER":
-                    gameover_scene.on_enter(round_mgr)
-
-        if dawn_trans.is_active():
-            if dawn_trans.update(dt) == "MIDPOINT":
-                round_mgr.next_round(
-                    duration=skill_tree.get_round_duration(ROUND_DURATION),
-                    combo_duration=skill_tree.get_combo_duration(),
+            prev_state = round_mgr.state
+            if round_mgr.state == "INTRO":
+                if not dawn_trans.is_active():
+                    if intro.update(dt):
+                        round_mgr.start_playing()
+                is_combat_intro = (not dawn_trans.is_active()) and intro.phase == "COUNTDOWN"
+                hud_settings_hovered = (
+                    intro.get_hud_progress() >= 0.85 and get_settings_ui_rect().collidepoint(mouse_pos)
                 )
-                mobs = spawn_wave(round_mgr.round_number)
-                lighting.randomize_atmosphere()
-                intro.reset(round_mgr.round_number, round_mgr.bill)
+                if hud_settings_hovered and not prev_hud_settings_hovered:
+                    audio.play_hover()
+                prev_hud_settings_hovered = hud_settings_hovered
+                hand.set_mode("ui" if (hud_settings_hovered or not is_combat_intro) else "combat")
+                impact_r = skill_tree.get_impact_radius() if is_combat_intro else 0
+                hovering_mob = is_combat_intro and not hud_settings_hovered and any(
+                    m.is_clicked(mouse_pos, bonus_radius=impact_r) for m in mobs
+                )
+                hand.update(dt, hovering_target=hovering_mob, impact_radius=impact_r)
+            elif round_mgr.state == "PLAYING":
+                round_mgr.update(dt)
+                for mob in mobs:
+                    mob.update(dt)
+
+                hud_settings_hovered = get_settings_ui_rect().collidepoint(mouse_pos)
+                if hud_settings_hovered and not prev_hud_settings_hovered:
+                    audio.play_hover()
+                prev_hud_settings_hovered = hud_settings_hovered
+
+                rapid_rate = skill_tree.get_rapid_punch_rate()
+                if rapid_rate > 0.0 and pygame.mouse.get_pressed()[0] and not hud_settings_hovered:
+                    rapid_punch_cd -= dt
+                    if rapid_punch_cd <= 0.0:
+                        execute_punch(mouse_pos, is_rapid=True)
+                        rapid_punch_cd = max(0.03, rapid_punch_cd + 1.0 / rapid_rate)
+                else:
+                    rapid_punch_cd = 0.0
+
+                hand.set_mode("ui" if hud_settings_hovered else "combat")
+                impact_r = skill_tree.get_impact_radius()
+                hovering_mob = (not hud_settings_hovered) and any(
+                    m.is_clicked(mouse_pos, bonus_radius=impact_r) for m in mobs
+                )
+                hand.update(dt, hovering_target=hovering_mob, impact_radius=impact_r)
+            elif round_mgr.state == "DAY_ENDING":
+                hud_settings_hovered = False
+                prev_hud_settings_hovered = False
+                hand.set_mode("combat")
+                hand.update(dt, hovering_target=False)
+            elif round_mgr.state == "ROUND_END":
+                hud_settings_hovered = False
+                prev_hud_settings_hovered = False
+                if not dawn_trans.is_active() and not day_end_trans.is_active():
+                    if guild.update(dt, mouse_pos, skill_tree) == "NEXT_DAY":
+                        dawn_trans.start(round_mgr.round_number + 1)
+                hand.set_mode("ui")
+                hand.update(dt)
+            elif round_mgr.state == "GAME_OVER":
+                hud_settings_hovered = False
+                prev_hud_settings_hovered = False
+                if not day_end_trans.is_active():
+                    gameover_scene.update(dt, mouse_pos)
+                hand.set_mode("ui")
+                hand.update(dt)
+
+            if prev_state == "PLAYING" and round_mgr.state == "DAY_ENDING":
+                for c in coins:
+                    if not c.is_collected():
+                        round_mgr.add_coins(c.value)
                 coins.clear()
+                day_end_trans.start(round_mgr.round_number)
 
-        shake.update(dt)
+            if day_end_trans.is_active():
+                if day_end_trans.update(dt) == "MIDPOINT":
+                    round_mgr.settle_day()
+                    if round_mgr.state == "ROUND_END":
+                        guild.on_enter(round_mgr)
+                    elif round_mgr.state == "GAME_OVER":
+                        gameover_scene.on_enter(round_mgr)
 
-        for fx in effects[:]:
-            fx.update()
-            if fx.timer <= 0:
-                effects.remove(fx)
+            if dawn_trans.is_active():
+                if dawn_trans.update(dt) == "MIDPOINT":
+                    round_mgr.next_round(
+                        duration=skill_tree.get_round_duration(ROUND_DURATION),
+                        combo_duration=skill_tree.get_combo_duration(),
+                    )
+                    mobs = spawn_wave(round_mgr.round_number)
+                    lighting.randomize_atmosphere()
+                    intro.reset(round_mgr.round_number, round_mgr.bill)
+                    coins.clear()
 
-        for r in rings[:]:
-            r.update(dt)
-            if r.is_dead():
-                rings.remove(r)
+            shake.update(dt)
 
-        for p in particles[:]:
-            p.update(dt)
-            if p.is_dead():
-                particles.remove(p)
+            for fx in effects[:]:
+                fx.update()
+                if fx.timer <= 0:
+                    effects.remove(fx)
 
-        for v in vfx_list[:]:
-            v.update(dt)
-            if v.is_dead():
-                vfx_list.remove(v)
+            for r in rings[:]:
+                r.update(dt)
+                if r.is_dead():
+                    rings.remove(r)
 
-        coin_target = get_coin_ui_pos()
-        magnet_dt = dt * skill_tree.get_magnet_mult()
-        for c in coins[:]:
-            gained = c.update(magnet_dt if c.state in ("REST", "FLY") else dt, coin_target)
-            if gained > 0:
-                round_mgr.add_coins(gained)
-                audio.play_coin_collect(c.tier)
-            if c.is_collected():
-                coins.remove(c)
+            for p in particles[:]:
+                p.update(dt)
+                if p.is_dead():
+                    particles.remove(p)
+
+            for v in vfx_list[:]:
+                v.update(dt)
+                if v.is_dead():
+                    vfx_list.remove(v)
+
+            coin_target = get_coin_ui_pos()
+            magnet_dt = dt * skill_tree.get_magnet_mult()
+            for c in coins[:]:
+                gained = c.update(magnet_dt if c.state in ("REST", "FLY") else dt, coin_target)
+                if gained > 0:
+                    round_mgr.add_coins(gained)
+                    audio.play_coin_collect(c.tier)
+                if c.is_collected():
+                    coins.remove(c)
 
         if round_mgr.state == "ROUND_END":
             guild.draw(screen, round_mgr, skill_tree)
@@ -388,12 +498,21 @@ def main():
                 if c.state == "FLY":
                     c.draw(screen)
 
-            draw_hud(screen, font, round_mgr, skill_tree.get_damage(), intro.get_hud_progress())
+            draw_hud(
+                screen,
+                font,
+                round_mgr,
+                skill_tree.get_damage(),
+                intro.get_hud_progress(),
+                settings_hovered=(hud_settings_hovered and not settings_menu.is_open),
+            )
             if round_mgr.state == "INTRO" and not dawn_trans.is_active():
                 intro.draw(screen)
 
         day_end_trans.draw(screen)
         dawn_trans.draw(screen)
+        if settings_menu.is_open:
+            settings_menu.draw(screen, mouse_pos)
         hand.draw(screen, mouse_pos, get_nearest_target(mouse_pos, mobs))
 
         pygame.display.flip()
