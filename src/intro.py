@@ -8,10 +8,10 @@ from audio import audio
 
 BILL_STORIES = [
     (
-        "THE BROKEN FOUNTAIN",
-        "Know all men by these presents that you slept through guild orientation "
-        "and punched the Mayor's lucky marble statue, mistaking it for a giant slime. "
-        "Work off the first repair tab before dusk falls."
+        "FIRST NIGHT'S BOARD",
+        "Welcome to the Guild, Hand. One warm bed, fresh wrist bandages, and "
+        "a roof over your knuckles do not pay for themselves. Clear the slimes "
+        "out back and settle your first rent tab before sundown."
     ),
     (
         "TAVERN CHAIR INCIDENT",

@@ -25,6 +25,7 @@ from ui import draw_hud, get_coin_ui_pos, get_settings_ui_rect, get_skip_day_ui_
 from audio import audio
 from settings_menu import UserSettings, SettingsMenu
 from save_manager import SaveManager
+from prologue_cutscene import PrologueCutscene
 
 
 def blit_zoomed(screen, world_surf, zoom):
@@ -91,6 +92,8 @@ def main():
     save_mgr = SaveManager()
     start_screen = StartScreen(save_summary=save_mgr.get_summary())
     in_start_screen = True
+    prologue_scene = PrologueCutscene()
+    in_prologue = False
 
     env = Environment()
     lighting = CinematicLighting()
@@ -137,7 +140,7 @@ def main():
         )
 
     def maybe_save_before_exit():
-        if in_start_screen or round_mgr.state == "GAME_OVER":
+        if in_start_screen or in_prologue or round_mgr.state == "GAME_OVER":
             return
         has_progress = (
             round_mgr.state == "ROUND_END"
@@ -228,11 +231,12 @@ def main():
         return False
 
     def return_to_home(save_before_exit=False):
-        nonlocal in_start_screen
+        nonlocal in_start_screen, in_prologue
         if save_before_exit:
             maybe_save_before_exit()
         reset_run()
         start_screen.reset(save_summary=save_mgr.get_summary())
+        in_prologue = False
         in_start_screen = True
         audio.set_bgm_duck(1.0)
         audio.play_bgm("title", fade_sec=0.6)
@@ -412,6 +416,13 @@ def main():
                     sys.exit()
                 continue
 
+            if in_prologue:
+                hand.set_mode("ui")
+                if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                    hand.click()
+                prologue_scene.handle_event(event)
+                continue
+
             if day_end_trans.is_blocking_input() or dawn_trans.is_blocking_input():
                 continue
 
@@ -516,14 +527,30 @@ def main():
                     save_mgr.clear()
                     reset_run()
                     in_start_screen = False
+                    in_prologue = True
+                    prologue_scene.start()
                 elif start_res == "CONTINUE":
                     load_saved_run()
                     in_start_screen = False
+                    in_prologue = False
             hand.update(dt)
             start_screen.draw(screen)
             if settings_menu.is_open:
                 settings_menu.draw(screen, mouse_pos)
             if settings_menu.is_open or start_screen.fade_alpha < 210.0:
+                hand.draw(screen, mouse_pos)
+            pygame.display.flip()
+            continue
+
+        if in_prologue:
+            audio.update(dt)
+            hand.set_mode("ui")
+            if prologue_scene.update(dt, mouse_pos) == "DONE":
+                in_prologue = False
+                intro.reset(round_mgr.round_number, round_mgr.bill, can_skip=round_mgr.can_skip_day())
+            hand.update(dt)
+            prologue_scene.draw(screen)
+            if prologue_scene.fade_alpha < 210.0:
                 hand.draw(screen, mouse_pos)
             pygame.display.flip()
             continue
