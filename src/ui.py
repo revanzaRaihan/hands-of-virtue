@@ -220,7 +220,7 @@ def draw_game_over(screen, font, round_mgr):
     title = big_font.render("BILL UNPAID", True, FAIL_COLOR)
     summary = small_font.render(f"Needed: {round_mgr.bill}g  |  Had: {round_mgr.total_coins}g", True, TEXT_COLOR)
     reached = small_font.render(f"Reached Day {round_mgr.round_number}", True, GOLD_COLOR)
-    prompt = small_font.render("[ R ] Restart", True, TEXT_COLOR)
+    prompt = small_font.render("[ SPACE ] Next", True, TEXT_COLOR)
 
     screen.blit(title, (WIDTH // 2 - title.get_width() // 2, py + 22))
     screen.blit(summary, (WIDTH // 2 - summary.get_width() // 2, py + 64))

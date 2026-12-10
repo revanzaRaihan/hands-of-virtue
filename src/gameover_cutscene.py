@@ -10,7 +10,7 @@ from audio import audio
 class GameOverCutscene:
     def __init__(self):
         self.time = 0.0
-        self.state = "WALK_IN"  # WALK_IN, SCROLL_OPEN, DIALOGUE, SCROLL_CLOSE, FADE_TO_ALLEY, ALLEY_FADE_IN, ALLEY_LOOP
+        self.state = "WALK_IN"  # WALK_IN, SCROLL_OPEN, DIALOGUE, SCROLL_CLOSE, FADE_TO_ALLEY, ALLEY_FADE_IN, ALLEY_LOOP, FADE_TO_HOME
         self.state_timer = 0.0
 
         self.bg = pygame.image.load(os.path.join(ASSETS_DIR, "guild_bg.png")).convert_alpha()
@@ -217,7 +217,7 @@ class GameOverCutscene:
                 audio.play("door_close")
                 audio.play_bgm("gameover", fade_sec=0.90)
 
-        elif self.state in ("ALLEY_FADE_IN", "ALLEY_LOOP"):
+        elif self.state in ("ALLEY_FADE_IN", "ALLEY_LOOP", "FADE_TO_HOME"):
             self.alley_timer += dt
             a_dur = 1.0 / self.alley_fps
             if self.alley_timer >= a_dur:
@@ -229,11 +229,17 @@ class GameOverCutscene:
                 if self.fade_alpha <= 0.0:
                     self.state = "ALLEY_LOOP"
                     self.state_timer = 0.0
-            else:
+            elif self.state == "ALLEY_LOOP":
                 self.restart_hovered = self.btn_restart.collidepoint(mouse_pos)
                 if self.restart_hovered and not self._prev_restart_hovered:
                     audio.play_hover()
                 self._prev_restart_hovered = self.restart_hovered
+            elif self.state == "FADE_TO_HOME":
+                self.fade_alpha = min(255.0, self.fade_alpha + dt * 420.0)
+                if self.fade_alpha >= 255.0:
+                    return "HOME"
+
+        return None
 
     def handle_event(self, event):
         if self.state == "DIALOGUE":
@@ -263,15 +269,19 @@ class GameOverCutscene:
                 return "CLICK"
 
         elif self.state == "ALLEY_LOOP":
-            if event.type == pygame.KEYDOWN and event.key in (pygame.K_r, pygame.K_SPACE, pygame.K_RETURN):
+            if event.type == pygame.KEYDOWN and event.key in (pygame.K_SPACE, pygame.K_RETURN):
+                self.state = "FADE_TO_HOME"
+                self.state_timer = 0.0
                 audio.play_confirm()
-                audio.stop_bgm(fade_sec=0.35)
-                return "RESTART"
+                audio.stop_bgm(fade_sec=0.45)
+                return "CLICK"
             if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 if self.btn_restart.collidepoint(event.pos):
+                    self.state = "FADE_TO_HOME"
+                    self.state_timer = 0.0
                     audio.play_confirm()
-                    audio.stop_bgm(fade_sec=0.35)
-                    return "RESTART"
+                    audio.stop_bgm(fade_sec=0.45)
+                    return "CLICK"
                 audio.play_click()
 
         return None
@@ -406,13 +416,13 @@ class GameOverCutscene:
             )
             screen.blit(caption, (WIDTH // 2 - caption.get_width() // 2, 124))
 
-            if self.state == "ALLEY_LOOP":
+            if self.state in ("ALLEY_LOOP", "FADE_TO_HOME"):
                 bg = (68, 46, 38) if self.restart_hovered else (34, 28, 34)
                 border = GOLD_COLOR if self.restart_hovered else (132, 118, 108)
                 pygame.draw.rect(screen, (12, 10, 14), self.btn_restart.inflate(4, 4), border_radius=5)
                 pygame.draw.rect(screen, bg, self.btn_restart, border_radius=4)
                 pygame.draw.rect(screen, border, self.btn_restart, width=2, border_radius=4)
-                r_txt = self.sub_font.render("[ R ] START OVER", True, GOLD_COLOR if self.restart_hovered else TEXT_COLOR)
+                r_txt = self.sub_font.render("NEXT  >", True, GOLD_COLOR if self.restart_hovered else TEXT_COLOR)
                 screen.blit(
                     r_txt,
                     (self.btn_restart.centerx - r_txt.get_width() // 2, self.btn_restart.centery - r_txt.get_height() // 2 + 1),

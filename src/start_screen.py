@@ -12,6 +12,11 @@ class StartScreen:
         self.time = 0.0
         self.state = "ACTIVE"  # ACTIVE, FADING_OUT
         self.fade_alpha = 255.0
+        self.fade_in_hold = 0.45
+        self.fade_in_dur = 3.6
+        self.fade_in_elapsed = 0.0
+        self._fade_surf = pygame.Surface((WIDTH, HEIGHT)).convert()
+        self._fade_surf.fill((0, 0, 0))
 
         self.forest_bg = pygame.image.load(os.path.join(ASSETS_DIR, "start_forest_bg.png")).convert_alpha()
         self.boss_head = pygame.image.load(os.path.join(ASSETS_DIR, "boss_joulupukki_head.png")).convert_alpha()
@@ -64,34 +69,43 @@ class StartScreen:
         return pygame.transform.smoothscale(surf, (WIDTH, HEIGHT))
 
     def update(self, dt, mouse_pos):
-        self.time += dt
+        dt_clamped = min(dt, 0.05)
+        self.time += dt_clamped
 
         tx = (mouse_pos[0] / WIDTH - 0.5) * 2.0
         ty = (mouse_pos[1] / HEIGHT - 0.5) * 2.0
-        lerp = min(1.0, dt * 6.0)
+        lerp = min(1.0, dt_clamped * 6.0)
         self.mx += (tx - self.mx) * lerp
         self.my += (ty - self.my) * lerp
 
         for m in self.motes:
-            m["y"] -= m["vy"] * dt
-            m["x"] += (m["vx"] + math.sin(self.time * 1.6 + m["phase"]) * 8.0) * dt
+            m["y"] -= m["vy"] * dt_clamped
+            m["x"] += (m["vx"] + math.sin(self.time * 1.6 + m["phase"]) * 8.0) * dt_clamped
             if m["y"] < -10:
                 m["y"] = HEIGHT + 10
                 m["x"] = random.uniform(0, WIDTH)
 
         if self.state == "ACTIVE":
             if self.fade_alpha > 0.0:
-                self.fade_alpha = max(0.0, self.fade_alpha - dt * 280.0)
+                self.fade_in_elapsed += dt_clamped
+                if self.fade_in_elapsed <= self.fade_in_hold:
+                    self.fade_alpha = 255.0
+                else:
+                    t = min(1.0, (self.fade_in_elapsed - self.fade_in_hold) / max(0.01, self.fade_in_dur))
+                    # Quintic smootherstep for a slow, velvety emergence from pure black
+                    eased = t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+                    self.fade_alpha = max(0.0, 255.0 * (1.0 - eased))
 
-            for i, rect in enumerate(self.opt_rects):
-                if rect.collidepoint(mouse_pos):
-                    if self.selected != i:
-                        self.selected = i
-                        audio.play_hover()
-                    break
+            if self.fade_alpha <= 80.0:
+                for i, rect in enumerate(self.opt_rects):
+                    if rect.collidepoint(mouse_pos):
+                        if self.selected != i:
+                            self.selected = i
+                            audio.play_hover()
+                        break
 
         elif self.state == "FADING_OUT":
-            self.fade_alpha = min(255.0, self.fade_alpha + dt * 360.0)
+            self.fade_alpha = min(255.0, self.fade_alpha + dt_clamped * 320.0)
             if self.fade_alpha >= 255.0:
                 return "START"
 
@@ -100,6 +114,9 @@ class StartScreen:
     def reset(self):
         self.state = "ACTIVE"
         self.fade_alpha = 255.0
+        self.fade_in_hold = 0.15
+        self.fade_in_dur = 1.6
+        self.fade_in_elapsed = 0.0
         self.selected = 0
 
     def _activate(self, action_id):
@@ -245,8 +262,7 @@ class StartScreen:
         # 9. Classic Dark RPG Menu Box
         self._draw_rpg_menu(screen)
 
-        # 10. Fade overlay
-        if self.fade_alpha > 1.0:
-            fade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-            fade.fill((10, 8, 12, int(self.fade_alpha)))
-            screen.blit(fade, (0, 0))
+        # 10. Smooth black fade overlay
+        if self.fade_alpha > 0.5:
+            self._fade_surf.set_alpha(int(round(self.fade_alpha)))
+            screen.blit(self._fade_surf, (0, 0))

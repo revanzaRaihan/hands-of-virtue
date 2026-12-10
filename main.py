@@ -65,7 +65,6 @@ def main():
     user_settings = UserSettings()
     user_settings.load()
     user_settings.apply_to_audio()
-    audio.play_bgm("title", fade_sec=0.8)
 
     def create_display(fullscreen):
         if fullscreen:
@@ -81,6 +80,8 @@ def main():
     screen = create_display(user_settings.fullscreen)
     pygame.display.set_caption("Hands of Virtue")
     pygame.mouse.set_visible(False)
+    screen.fill((0, 0, 0))
+    pygame.display.flip()
     clock = pygame.time.Clock()
     font = get_font(FONT_SIZE, bold=True)
 
@@ -138,6 +139,14 @@ def main():
         vfx_list.clear()
         coins.clear()
         rapid_punch_cd = 0.0
+
+    def return_to_home():
+        nonlocal in_start_screen
+        reset_run()
+        start_screen.reset()
+        in_start_screen = True
+        audio.set_bgm_duck(1.0)
+        audio.play_bgm("title", fade_sec=0.6)
 
     def execute_punch(pos, is_rapid=False):
         rapid_rate = skill_tree.get_rapid_punch_rate() if is_rapid else 0.0
@@ -206,6 +215,9 @@ def main():
             audio.play_punch_whiff(is_rapid=is_rapid)
             vfx_list.append(SpriteVFX(strike_pos[0], strike_pos[1], variant="whiff", scale=0.85))
 
+    audio.play_bgm("title", fade_sec=3.2)
+    clock.tick(FPS)
+
     while True:
         dt = clock.tick(FPS) / 1000.0
         mouse_pos = pygame.mouse.get_pos()
@@ -243,11 +255,7 @@ def main():
                     pygame.quit()
                     sys.exit()
                 elif s_action == "TITLE":
-                    reset_run()
-                    start_screen.reset()
-                    in_start_screen = True
-                    audio.set_bgm_duck(1.0)
-                    audio.play_bgm("title", fade_sec=0.6)
+                    return_to_home()
                 continue
 
             if in_start_screen:
@@ -315,8 +323,8 @@ def main():
                 action = gameover_scene.handle_event(event)
                 if action == "CLICK":
                     hand.punch()
-                elif action == "RESTART":
-                    reset_run()
+                elif action == "HOME":
+                    return_to_home()
 
         if in_start_screen:
             audio.update(dt)
@@ -331,7 +339,8 @@ def main():
             start_screen.draw(screen)
             if settings_menu.is_open:
                 settings_menu.draw(screen, mouse_pos)
-            hand.draw(screen, mouse_pos)
+            if settings_menu.is_open or start_screen.fade_alpha < 210.0:
+                hand.draw(screen, mouse_pos)
             pygame.display.flip()
             continue
 
@@ -405,7 +414,8 @@ def main():
                 hud_settings_hovered = False
                 prev_hud_settings_hovered = False
                 if not day_end_trans.is_active():
-                    gameover_scene.update(dt, mouse_pos)
+                    if gameover_scene.update(dt, mouse_pos) == "HOME":
+                        return_to_home()
                 hand.set_mode("ui")
                 hand.update(dt)
 
