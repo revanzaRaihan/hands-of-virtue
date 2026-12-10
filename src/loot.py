@@ -127,6 +127,16 @@ def spawn_slime_loot(x, y, total_value):
     drops = []
     remaining = max(1, int(total_value))
 
+    # Cap gold-coin entity count on high-value late-game kills while preserving exact gold total
+    if remaining >= 120:
+        gold_slots = 8
+        gold_val = remaining // gold_slots
+        extra = remaining % gold_slots
+        for i in range(gold_slots):
+            val = gold_val + (1 if i < extra else 0)
+            drops.append(CoinDrop(x, y, "gold", val))
+        return drops
+
     while remaining >= 15:
         drops.append(CoinDrop(x, y, "gold", 15))
         remaining -= 15

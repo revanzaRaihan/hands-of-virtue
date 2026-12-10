@@ -8,8 +8,11 @@ FPS = 60
 
 # UI & Round
 FONT_SIZE = 16
-ROUND_DURATION = 30.0
+ROUND_DURATION = 27.0
 STATUE_SPEED = 2.6
+BASE_COMBO_DURATION = 2.6
+COMBO_MULT_STEP = 0.10
+COMBO_MULT_CAP = 2.40
 
 # Colors
 BG_COLOR = (22, 24, 30)
@@ -27,13 +30,15 @@ FAIL_COLOR = (235, 75, 85)
 
 # Base Scaling
 BASE_HP = 10
-HP_SCALE = 1.4
-BASE_REWARD = 5
-REWARD_SCALE = 1.25
+HP_SCALE = 1.32
+BASE_REWARD = 4
+REWARD_SCALE = 1.28
 
-# Bill Scaling
-BASE_BILL = 25
-BILL_SCALE = 1.6
+# Bill Scaling (gentle early climb, steeper Royal Audit escalation from Day 7+)
+BASE_BILL = 46
+BILL_SCALE = 1.40
+BILL_LATE_SCALE = 1.62
+BILL_LATE_DAY = 6
 
 # Audio
 AUDIO_DIR = os.path.join(ASSETS_DIR, "audio")

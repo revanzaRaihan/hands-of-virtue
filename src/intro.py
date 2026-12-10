@@ -1,7 +1,7 @@
 import os
 import math
 import pygame
-from settings import WIDTH, HEIGHT, ASSETS_DIR, TEXT_COLOR, GOLD_COLOR
+from settings import WIDTH, HEIGHT, ASSETS_DIR, TEXT_COLOR, GOLD_COLOR, BASE_BILL
 from fonts import get_font
 from audio import audio
 
@@ -75,9 +75,9 @@ class RoundIntro:
         self.sign_font = get_font(20, bold=True)
         self.small_font = get_font(12, bold=True)
 
-        self.reset(1, 25)
+        self.reset(1, BASE_BILL)
 
-    def reset(self, round_number=1, bill=25):
+    def reset(self, round_number=1, bill=BASE_BILL):
         self.round_number = round_number
         self.bill = bill
         self.phase = "NOTE"  # NOTE -> NOTE_EXIT -> COUNTDOWN

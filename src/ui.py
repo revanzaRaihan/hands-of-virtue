@@ -175,6 +175,29 @@ def draw_hud(screen, font, round_mgr, damage=None, slide_progress=1.0, settings_
     text_y = cy + (pill.get_height() - coins_surf.get_height()) // 2 + 1
     screen.blit(coins_surf, (text_x, text_y))
 
+    # Live bill urgency badge right beneath the coin pill
+    bill_covered = round_mgr.current_funds() >= round_mgr.bill
+    bill_str = f"PAID {round_mgr.bill}g" if bill_covered else f"DUE {round_mgr.bill}g"
+    bill_col = PASS_COLOR if bill_covered else (255, 198, 134)
+    bill_surf = ui["small_font"].render(bill_str, True, bill_col)
+    bw = max(pill.get_width(), bill_surf.get_width() + 20)
+    bh = 24
+    bx = WIDTH - bw - margin_r + _slide_offset(slide_progress, 0.14, 180, direction=-1)
+    by = cy + pill.get_height() + 6
+    brect = pygame.Rect(bx, by, bw, bh)
+
+    pygame.draw.rect(screen, (14, 10, 10), brect.inflate(4, 4), border_radius=5)
+    bsurf = pygame.Surface((brect.w, brect.h), pygame.SRCALPHA)
+    bg_rgba = (24, 46, 28, 224) if bill_covered else (48, 22, 20, 224)
+    border_col = PASS_COLOR if bill_covered else (204, 86, 68)
+    pygame.draw.rect(bsurf, bg_rgba, (0, 0, brect.w, brect.h), border_radius=4)
+    screen.blit(bsurf, brect.topleft)
+    pygame.draw.rect(screen, border_col, brect, width=2, border_radius=4)
+    screen.blit(
+        bill_surf,
+        (brect.centerx - bill_surf.get_width() // 2, brect.centery - bill_surf.get_height() // 2 + 1),
+    )
+
     _draw_combo_pixel(screen, ui, round_mgr)
 
 

@@ -1,8 +1,20 @@
 import os
 import json
 import math
-import pygame
-from settings import WIDTH, HEIGHT, ASSETS_DIR, GOLD_COLOR, PASS_COLOR, FAIL_COLOR, TEXT_COLOR
+try:
+    import pygame
+except ImportError:
+    pygame = None
+from settings import (
+    WIDTH,
+    HEIGHT,
+    ASSETS_DIR,
+    GOLD_COLOR,
+    PASS_COLOR,
+    FAIL_COLOR,
+    TEXT_COLOR,
+    BASE_COMBO_DURATION,
+)
 from fonts import get_font
 from audio import audio
 
@@ -35,6 +47,218 @@ class TomeNode:
 
     def is_hovered(self, mouse_pos):
         return math.hypot(mouse_pos[0] - self.x, mouse_pos[1] - self.y) <= self.radius + 6
+
+
+def build_skill_pathways():
+    return [
+        {
+            "id": "consumption",
+            "name": "CONSUMPTION",
+            "pages": ("I", "II"),
+            "accent": (196, 134, 34),
+            "ink": (124, 74, 18),
+            "lore": (
+                "Before coin had a face, the first guilds weighed marrow and "
+                "slime-amber on iron scales. Consumption was never greed—it was "
+                "the hunger that kept the lanterns lit when the old kingdoms sank."
+            ),
+            "nodes": [
+                TomeNode(
+                    "c_root", "GILDED PALM", "+12% Coin Value",
+                    "\"The first coin was hammered from a fallen star's quiet ember.\"",
+                    (375, 515), cost=48, parents=[], tier="root",
+                    stats={"coin_mult": 0.12},
+                ),
+                TomeNode(
+                    "c_mag1", "AMBER PULL", "Coins fly to bank 35% faster",
+                    "\"Everything borrowed from the earth longs to return to a hand.\"",
+                    (250, 445), cost=75, parents=["c_root"], tier="minor",
+                    stats={"magnet_mult": 0.35},
+                ),
+                TomeNode(
+                    "c_val1", "CLEAN EXTRACTION", "+15% Coin Value",
+                    "\"Wipe away the mire, and even mud remembers it was gold.\"",
+                    (500, 445), cost=105, parents=["c_root"], tier="minor",
+                    stats={"coin_mult": 0.15},
+                ),
+                TomeNode(
+                    "c_mag2", "TIDE OF COPPER", "Coins fly to bank 50% faster",
+                    "\"Rivers once ran with silver until the valley forgot its name.\"",
+                    (230, 325), cost=160, parents=["c_mag1"], tier="minor",
+                    stats={"magnet_mult": 0.50},
+                ),
+                TomeNode(
+                    "c_val2", "TAX OF THE HOLLOW", "+18% Coin Value",
+                    "\"Every statue was built to hold a debt no king could pay.\"",
+                    (375, 365), cost=210, parents=["c_mag1", "c_val1"], tier="minor",
+                    stats={"coin_mult": 0.18},
+                ),
+                TomeNode(
+                    "c_val3", "ROYAL RESIDUE", "+22% Coin Value",
+                    "\"Slimes digest the ruins, yet cannot stomach a crown.\"",
+                    (520, 325), cost=330, parents=["c_val1"], tier="minor",
+                    stats={"coin_mult": 0.22},
+                ),
+                TomeNode(
+                    "c_key", "MAW OF AVARICE", "+38% Coin Value & +45% Pull Speed",
+                    "\"When the world was young, hunger itself wore a golden veil.\"",
+                    (375, 222), cost=660, parents=["c_mag2", "c_val2", "c_val3"], tier="major",
+                    stats={"coin_mult": 0.38, "magnet_mult": 0.45},
+                ),
+            ],
+        },
+        {
+            "id": "comprehension",
+            "name": "COMPREHENSION",
+            "pages": ("III", "IV"),
+            "accent": (58, 128, 168),
+            "ink": (34, 82, 114),
+            "lore": (
+                "The hourglasses of the Guild do not measure hours; they trap "
+                "the breath between dusk and dawn. Those who walk Comprehension "
+                "learn to stretch a single heartbeat until the sun forgets to fall."
+            ),
+            "nodes": [
+                TomeNode(
+                    "k_root", "GLASSGRAIN", "+2s Day Duration",
+                    "\"Time was once a still lake before the first bell cracked it.\"",
+                    (375, 515), cost=48, parents=[], tier="root",
+                    stats={"time": 2.0},
+                ),
+                TomeNode(
+                    "k_cmb1", "LINGERING ECHO", "+0.35s Combo Window",
+                    "\"A rhythm remembered outlives the hand that struck it.\"",
+                    (255, 455), cost=80, parents=["k_root"], tier="minor",
+                    stats={"combo_time": 0.35},
+                ),
+                TomeNode(
+                    "k_tim1", "SLOW HORIZON", "+2.5s Day Duration",
+                    "\"The sky only darkens when the watchers stop counting.\"",
+                    (495, 455), cost=110, parents=["k_root"], tier="minor",
+                    stats={"time": 2.5},
+                ),
+                TomeNode(
+                    "k_mid", "CHRONO THREAD", "+2s Day & +0.35s Combo Window",
+                    "\"We stitched yesterday to tomorrow with a needle of brass.\"",
+                    (375, 368), cost=195, parents=["k_cmb1", "k_tim1"], tier="minor",
+                    stats={"time": 2.0, "combo_time": 0.35},
+                ),
+                TomeNode(
+                    "k_cmb2", "STILLWATER MIND", "+0.45s Combo Window",
+                    "\"Between two strikes lies a quiet room where nothing ages.\"",
+                    (255, 282), cost=290, parents=["k_mid"], tier="minor",
+                    stats={"combo_time": 0.45},
+                ),
+                TomeNode(
+                    "k_tim2", "SECOND SUNDIAL", "+3s Day Duration",
+                    "\"Two suns once rose above the forest; one sleeps beneath the moss.\"",
+                    (495, 282), cost=360, parents=["k_mid"], tier="minor",
+                    stats={"time": 3.0},
+                ),
+                TomeNode(
+                    "k_key", "ETERNAL NOON", "+4.5s Day & +0.65s Combo Window",
+                    "\"To comprehend the end is to postpone it forever.\"",
+                    (375, 218), cost=700, parents=["k_cmb2", "k_tim2"], tier="major",
+                    stats={"time": 4.5, "combo_time": 0.65},
+                ),
+            ],
+        },
+        {
+            "id": "subjugation",
+            "name": "SUBJUGATION",
+            "pages": ("V", "VI"),
+            "accent": (176, 56, 48),
+            "ink": (122, 34, 30),
+            "lore": (
+                "Stone does not yield to reason. Subjugation is the oldest ink "
+                "in this tome—written by gauntleted hands that shattered the "
+                "silent idols and left only trembling slimes in their wake."
+            ),
+            "nodes": [
+                TomeNode(
+                    "s_root", "IRON KNUCKLE", "+1 Base Punch Damage",
+                    "\"Before blades were forged, will alone broke the first wall.\"",
+                    (375, 522), cost=44, parents=[], tier="root",
+                    stats={"damage": 1},
+                ),
+                TomeNode(
+                    "s_crit1", "KEEN EYE", "+10% Crit Chance (2x DMG)",
+                    "\"Every monument hides a hairline fracture from its birth.\"",
+                    (292, 452), cost=85, parents=["s_root"], tier="minor",
+                    stats={"crit": 0.10},
+                ),
+                TomeNode(
+                    "s_dmg1", "HEAVY GAUNTLET", "+2 Base Punch Damage",
+                    "\"Weight is honesty; the earth never lies about what falls.\"",
+                    (458, 452), cost=100, parents=["s_root"], tier="minor",
+                    stats={"damage": 2},
+                ),
+                # --- Branch 1 (Left Wing): Rapid Punch Pathway ---
+                TomeNode(
+                    "s_rap1", "RAPID PUNCH", "Hold Click: Auto-Punch (4.8/s)",
+                    "\"One strike asks a question; a dozen leave no stone to answer.\"",
+                    (200, 392), cost=165, parents=["s_crit1"], tier="minor",
+                    stats={"rapid_rate": 4.8},
+                ),
+                TomeNode(
+                    "s_rap2", "BLITZ CADENCE", "+1.6/s Rapid Punch Speed",
+                    "\"When breath and gauntlet lock in step, thunder forgets to pause.\"",
+                    (196, 304), cost=310, parents=["s_rap1"], tier="minor",
+                    stats={"rapid_rate": 1.6},
+                ),
+                TomeNode(
+                    "s_rap3", "HUNDRED HANDS", "+1.6/s Rapid Speed & +8% Crit",
+                    "\"The idol saw only one wanderer, yet fell beneath an army of fists.\"",
+                    (238, 222), cost=620, parents=["s_rap2"], tier="major",
+                    stats={"rapid_rate": 1.6, "crit": 0.08},
+                ),
+                # --- Center Spine: Core Might, Crit & Shockwave ---
+                TomeNode(
+                    "s_crit2", "RUTHLESS EDGE", "+16% Crit Chance (2x DMG)",
+                    "\"Mercy was the first relic lost to the rubble.\"",
+                    (375, 384), cost=200, parents=["s_crit1", "s_dmg1"], tier="minor",
+                    stats={"crit": 0.16},
+                ),
+                TomeNode(
+                    "s_spl1", "TREMOR", "Splash Hit (65px, 50% DMG)",
+                    "\"Strike the root, and the whole canopy shivers.\"",
+                    (312, 304), cost=245, parents=["s_crit2"], tier="minor",
+                    stats={"splash": 65},
+                ),
+                TomeNode(
+                    "s_dmg2", "BREAKER'S VOW", "+3 Base Punch Damage",
+                    "\"The old gods were tall; their statues fell all the louder.\"",
+                    (438, 304), cost=295, parents=["s_crit2"], tier="minor",
+                    stats={"damage": 3},
+                ),
+                TomeNode(
+                    "s_key", "CATACLYSM FIST", "+3 DMG, +12% Crit & +45px Splash",
+                    "\"At the dawn of the world, a single blow parted sky from stone.\"",
+                    (375, 212), cost=720, parents=["s_spl1", "s_dmg2"], tier="major",
+                    stats={"damage": 3, "crit": 0.12, "splash": 45},
+                ),
+                # --- Branch 2 (Right Wing): Punch / Click Impact Radius Pathway ---
+                TomeNode(
+                    "s_rad1", "WIDE IMPACT", "+14px Punch Impact Radius",
+                    "\"Even the air around a sworn fist learns to bruise stone.\"",
+                    (550, 392), cost=165, parents=["s_dmg1"], tier="minor",
+                    stats={"impact_radius": 14},
+                ),
+                TomeNode(
+                    "s_rad2", "CRATER PALM", "+18px Punch Impact Radius",
+                    "\"Where an open palm lands, entire packs sink into the turf.\"",
+                    (554, 304), cost=315, parents=["s_rad1"], tier="minor",
+                    stats={"impact_radius": 18},
+                ),
+                TomeNode(
+                    "s_rad3", "TITAN'S REACH", "+22px Impact Radius & +2 DMG",
+                    "\"No distance saves the quarry when the horizon itself closes into a fist.\"",
+                    (512, 222), cost=640, parents=["s_rad2"], tier="major",
+                    stats={"impact_radius": 22, "damage": 2},
+                ),
+            ],
+        },
+    ]
 
 
 class SkillTree:
@@ -106,215 +330,7 @@ class SkillTree:
         self.flip_active = False
         self.flip_t = 0.0
 
-        self.pathways = [
-            {
-                "id": "consumption",
-                "name": "CONSUMPTION",
-                "pages": ("I", "II"),
-                "accent": (196, 134, 34),
-                "ink": (124, 74, 18),
-                "lore": (
-                    "Before coin had a face, the first guilds weighed marrow and "
-                    "slime-amber on iron scales. Consumption was never greed—it was "
-                    "the hunger that kept the lanterns lit when the old kingdoms sank."
-                ),
-                "nodes": [
-                    TomeNode(
-                        "c_root", "GILDED PALM", "+20% Coin Value",
-                        "\"The first coin was hammered from a fallen star's quiet ember.\"",
-                        (375, 515), cost=15, parents=[], tier="root",
-                        stats={"coin_mult": 0.20},
-                    ),
-                    TomeNode(
-                        "c_mag1", "AMBER PULL", "Coins fly to bank 45% faster",
-                        "\"Everything borrowed from the earth longs to return to a hand.\"",
-                        (250, 445), cost=25, parents=["c_root"], tier="minor",
-                        stats={"magnet_mult": 0.45},
-                    ),
-                    TomeNode(
-                        "c_val1", "CLEAN EXTRACTION", "+25% Coin Value",
-                        "\"Wipe away the mire, and even mud remembers it was gold.\"",
-                        (500, 445), cost=35, parents=["c_root"], tier="minor",
-                        stats={"coin_mult": 0.25},
-                    ),
-                    TomeNode(
-                        "c_mag2", "TIDE OF COPPER", "Coins fly to bank 65% faster",
-                        "\"Rivers once ran with silver until the valley forgot its name.\"",
-                        (230, 325), cost=55, parents=["c_mag1"], tier="minor",
-                        stats={"magnet_mult": 0.65},
-                    ),
-                    TomeNode(
-                        "c_val2", "TAX OF THE HOLLOW", "+35% Coin Value",
-                        "\"Every statue was built to hold a debt no king could pay.\"",
-                        (375, 365), cost=70, parents=["c_mag1", "c_val1"], tier="minor",
-                        stats={"coin_mult": 0.35},
-                    ),
-                    TomeNode(
-                        "c_val3", "ROYAL RESIDUE", "+45% Coin Value",
-                        "\"Slimes digest the ruins, yet cannot stomach a crown.\"",
-                        (520, 325), cost=95, parents=["c_val1"], tier="minor",
-                        stats={"coin_mult": 0.45},
-                    ),
-                    TomeNode(
-                        "c_key", "MAW OF AVARICE", "+85% Coin Value & +50% Pull Speed",
-                        "\"When the world was young, hunger itself wore a golden veil.\"",
-                        (375, 222), cost=180, parents=["c_mag2", "c_val2", "c_val3"], tier="major",
-                        stats={"coin_mult": 0.85, "magnet_mult": 0.50},
-                    ),
-                ],
-            },
-            {
-                "id": "comprehension",
-                "name": "COMPREHENSION",
-                "pages": ("III", "IV"),
-                "accent": (58, 128, 168),
-                "ink": (34, 82, 114),
-                "lore": (
-                    "The hourglasses of the Guild do not measure hours; they trap "
-                    "the breath between dusk and dawn. Those who walk Comprehension "
-                    "learn to stretch a single heartbeat until the sun forgets to fall."
-                ),
-                "nodes": [
-                    TomeNode(
-                        "k_root", "GLASSGRAIN", "+4s Day Duration",
-                        "\"Time was once a still lake before the first bell cracked it.\"",
-                        (375, 515), cost=18, parents=[], tier="root",
-                        stats={"time": 4.0},
-                    ),
-                    TomeNode(
-                        "k_cmb1", "LINGERING ECHO", "+0.7s Combo Window",
-                        "\"A rhythm remembered outlives the hand that struck it.\"",
-                        (255, 455), cost=28, parents=["k_root"], tier="minor",
-                        stats={"combo_time": 0.7},
-                    ),
-                    TomeNode(
-                        "k_tim1", "SLOW HORIZON", "+5s Day Duration",
-                        "\"The sky only darkens when the watchers stop counting.\"",
-                        (495, 455), cost=40, parents=["k_root"], tier="minor",
-                        stats={"time": 5.0},
-                    ),
-                    TomeNode(
-                        "k_mid", "CHRONO THREAD", "+3s Day & +0.6s Combo Window",
-                        "\"We stitched yesterday to tomorrow with a needle of brass.\"",
-                        (375, 368), cost=65, parents=["k_cmb1", "k_tim1"], tier="minor",
-                        stats={"time": 3.0, "combo_time": 0.6},
-                    ),
-                    TomeNode(
-                        "k_cmb2", "STILLWATER MIND", "+1.0s Combo Window",
-                        "\"Between two strikes lies a quiet room where nothing ages.\"",
-                        (255, 282), cost=80, parents=["k_mid"], tier="minor",
-                        stats={"combo_time": 1.0},
-                    ),
-                    TomeNode(
-                        "k_tim2", "SECOND SUNDIAL", "+6s Day Duration",
-                        "\"Two suns once rose above the forest; one sleeps beneath the moss.\"",
-                        (495, 282), cost=95, parents=["k_mid"], tier="minor",
-                        stats={"time": 6.0},
-                    ),
-                    TomeNode(
-                        "k_key", "ETERNAL NOON", "+12s Day & +1.5s Combo Window",
-                        "\"To comprehend the end is to postpone it forever.\"",
-                        (375, 218), cost=190, parents=["k_cmb2", "k_tim2"], tier="major",
-                        stats={"time": 12.0, "combo_time": 1.5},
-                    ),
-                ],
-            },
-            {
-                "id": "subjugation",
-                "name": "SUBJUGATION",
-                "pages": ("V", "VI"),
-                "accent": (176, 56, 48),
-                "ink": (122, 34, 30),
-                "lore": (
-                    "Stone does not yield to reason. Subjugation is the oldest ink "
-                    "in this tome—written by gauntleted hands that shattered the "
-                    "silent idols and left only trembling slimes in their wake."
-                ),
-                "nodes": [
-                    TomeNode(
-                        "s_root", "IRON KNUCKLE", "+1 Base Punch Damage",
-                        "\"Before blades were forged, will alone broke the first wall.\"",
-                        (375, 522), cost=12, parents=[], tier="root",
-                        stats={"damage": 1},
-                    ),
-                    TomeNode(
-                        "s_crit1", "KEEN EYE", "+12% Crit Chance (2x DMG)",
-                        "\"Every monument hides a hairline fracture from its birth.\"",
-                        (292, 452), cost=26, parents=["s_root"], tier="minor",
-                        stats={"crit": 0.12},
-                    ),
-                    TomeNode(
-                        "s_dmg1", "HEAVY GAUNTLET", "+2 Base Punch Damage",
-                        "\"Weight is honesty; the earth never lies about what falls.\"",
-                        (458, 452), cost=34, parents=["s_root"], tier="minor",
-                        stats={"damage": 2},
-                    ),
-                    # --- Branch 1 (Left Wing): Rapid Punch Pathway ---
-                    TomeNode(
-                        "s_rap1", "RAPID PUNCH", "Hold Click: Auto-Punch (5.5/s)",
-                        "\"One strike asks a question; a dozen leave no stone to answer.\"",
-                        (200, 392), cost=48, parents=["s_crit1"], tier="minor",
-                        stats={"rapid_rate": 5.5},
-                    ),
-                    TomeNode(
-                        "s_rap2", "BLITZ CADENCE", "+3.5/s Rapid Punch Speed",
-                        "\"When breath and gauntlet lock in step, thunder forgets to pause.\"",
-                        (196, 304), cost=88, parents=["s_rap1"], tier="minor",
-                        stats={"rapid_rate": 3.5},
-                    ),
-                    TomeNode(
-                        "s_rap3", "HUNDRED HANDS", "+3.5/s Rapid Speed & +10% Crit",
-                        "\"The idol saw only one wanderer, yet fell beneath an army of fists.\"",
-                        (238, 222), cost=155, parents=["s_rap2"], tier="major",
-                        stats={"rapid_rate": 3.5, "crit": 0.10},
-                    ),
-                    # --- Center Spine: Core Might, Crit & Shockwave ---
-                    TomeNode(
-                        "s_crit2", "RUTHLESS EDGE", "+18% Crit Chance (2x DMG)",
-                        "\"Mercy was the first relic lost to the rubble.\"",
-                        (375, 384), cost=75, parents=["s_crit1", "s_dmg1"], tier="minor",
-                        stats={"crit": 0.18},
-                    ),
-                    TomeNode(
-                        "s_spl1", "TREMOR", "Splash Hit (80px, 50% DMG)",
-                        "\"Strike the root, and the whole canopy shivers.\"",
-                        (312, 304), cost=60, parents=["s_crit2"], tier="minor",
-                        stats={"splash": 80},
-                    ),
-                    TomeNode(
-                        "s_dmg2", "BREAKER'S VOW", "+3 Base Punch Damage",
-                        "\"The old gods were tall; their statues fell all the louder.\"",
-                        (438, 304), cost=90, parents=["s_crit2"], tier="minor",
-                        stats={"damage": 3},
-                    ),
-                    TomeNode(
-                        "s_key", "CATACLYSM FIST", "+5 DMG, +15% Crit & +60px Splash",
-                        "\"At the dawn of the world, a single blow parted sky from stone.\"",
-                        (375, 212), cost=210, parents=["s_spl1", "s_dmg2"], tier="major",
-                        stats={"damage": 5, "crit": 0.15, "splash": 60},
-                    ),
-                    # --- Branch 2 (Right Wing): Punch / Click Impact Radius Pathway ---
-                    TomeNode(
-                        "s_rad1", "WIDE IMPACT", "+22px Punch Impact Radius",
-                        "\"Even the air around a sworn fist learns to bruise stone.\"",
-                        (550, 392), cost=48, parents=["s_dmg1"], tier="minor",
-                        stats={"impact_radius": 22},
-                    ),
-                    TomeNode(
-                        "s_rad2", "CRATER PALM", "+28px Punch Impact Radius",
-                        "\"Where an open palm lands, entire packs sink into the turf.\"",
-                        (554, 304), cost=92, parents=["s_rad1"], tier="minor",
-                        stats={"impact_radius": 28},
-                    ),
-                    TomeNode(
-                        "s_rad3", "TITAN'S REACH", "+36px Impact Radius & +2 DMG",
-                        "\"No distance saves the quarry when the horizon itself closes into a fist.\"",
-                        (512, 222), cost=165, parents=["s_rad2"], tier="major",
-                        stats={"impact_radius": 36, "damage": 2},
-                    ),
-                ],
-            },
-        ]
+        self.pathways = build_skill_pathways()
 
         self.all_nodes = {}
         for path in self.pathways:
@@ -381,7 +397,7 @@ class SkillTree:
     def get_round_duration(self, base_duration):
         return base_duration + self._sum_stat("time", 0.0)
 
-    def get_combo_duration(self, base_combo=3.2):
+    def get_combo_duration(self, base_combo=BASE_COMBO_DURATION):
         return base_combo + self._sum_stat("combo_time", 0.0)
 
     def get_coin_mult(self):

@@ -64,9 +64,10 @@ class Statue:
 
     def set_round(self, round_number, spawn_delay=0.0):
         self.level = round_number
-        self.max_hp = int(BASE_HP * (HP_SCALE ** (self.level - 1)))
+        self.max_hp = max(1, int(round(BASE_HP * (HP_SCALE ** (self.level - 1)))))
         self.hp = self.max_hp
-        self.reward = int(BASE_REWARD * (REWARD_SCALE ** (self.level - 1)))
+        self.reward = max(1, int(round(BASE_REWARD * (REWARD_SCALE ** (self.level - 1)))))
+        self.move_speed = STATUE_SPEED * min(1.50, 1.0 + (self.level - 1) * 0.055)
         self.sprint_timer = 0.0
         self.idle_timer = 0.0
         self.spawn_delay = spawn_delay
@@ -92,8 +93,8 @@ class Statue:
         target_y = random.randint(HEIGHT // 4, (HEIGHT * 3) // 4)
         angle = math.atan2(target_y - self.y, target_x - self.x)
 
-        self.vx = math.cos(angle) * STATUE_SPEED
-        self.vy = math.sin(angle) * STATUE_SPEED
+        self.vx = math.cos(angle) * self.move_speed
+        self.vy = math.sin(angle) * self.move_speed
         self.facing_right = self.vx >= 0
         self.entering = True
 
@@ -120,15 +121,15 @@ class Statue:
         self._set_state("hit")
         self.sprint_timer = 1.6
         angle = random.uniform(0, math.tau)
-        self.vx = math.cos(angle) * STATUE_SPEED
-        self.vy = math.sin(angle) * STATUE_SPEED
+        self.vx = math.cos(angle) * self.move_speed
+        self.vy = math.sin(angle) * self.move_speed
         self.facing_right = self.vx >= 0
         return 0
 
     def _respawn(self):
         self.hp = self.max_hp
         self.sprint_timer = 0.0
-        self.spawn_delay = random.uniform(0.3, 0.9)
+        self.spawn_delay = random.uniform(0.50, 1.00)
         self.spawn_from_forest()
         self._set_state("walk")
 
@@ -169,8 +170,8 @@ class Statue:
             self.idle_timer -= dt
             if self.idle_timer <= 0:
                 angle = random.uniform(0, math.tau)
-                self.vx = math.cos(angle) * STATUE_SPEED
-                self.vy = math.sin(angle) * STATUE_SPEED
+                self.vx = math.cos(angle) * self.move_speed
+                self.vy = math.sin(angle) * self.move_speed
                 self._set_state("walk")
         elif self.state == "walk" and not self.entering:
             if random.random() < 0.005:

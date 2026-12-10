@@ -206,7 +206,10 @@ def main():
                 if reward > 0:
                     round_mgr.register_kill()
                     audio.play_slime_kill(combo=round_mgr.combo)
-                    final_reward = int(reward * round_mgr.get_multiplier() * skill_tree.get_coin_mult())
+                    final_reward = max(
+                        1,
+                        int(round(reward * round_mgr.get_multiplier() * skill_tree.get_coin_mult())),
+                    )
                     coins.extend(spawn_slime_loot(target_mob.x, target_mob.y, final_reward))
                     shake.trigger(12, 0.22)
                     vfx_list.append(SpriteVFX(target_mob.x, target_mob.y, variant="kill", scale=1.45))

@@ -1,4 +1,13 @@
-from settings import ROUND_DURATION, BASE_BILL, BILL_SCALE
+from settings import (
+    ROUND_DURATION,
+    BASE_COMBO_DURATION,
+    COMBO_MULT_STEP,
+    COMBO_MULT_CAP,
+    BASE_BILL,
+    BILL_SCALE,
+    BILL_LATE_SCALE,
+    BILL_LATE_DAY,
+)
 from audio import audio
 
 
@@ -16,13 +25,16 @@ class RoundManager:
         self.combo = 0
         self.combo_coins = 0
         self.combo_timer = 0.0
-        self.combo_duration = 3.2
+        self.combo_duration = BASE_COMBO_DURATION
         self.combo_pop = 0.0
         self.state = "INTRO"
         self._last_warn_sec = None
 
     def calculate_bill(self):
-        return int(BASE_BILL * (BILL_SCALE ** (self.round_number - 1)))
+        r = max(0, self.round_number - 1)
+        early = min(r, BILL_LATE_DAY - 1)
+        late = max(0, r - (BILL_LATE_DAY - 1))
+        return int(round(BASE_BILL * (BILL_SCALE ** early) * (BILL_LATE_SCALE ** late)))
 
     def current_funds(self):
         return self.total_coins + self.round_coins
@@ -46,7 +58,7 @@ class RoundManager:
     def get_multiplier(self):
         if self.combo <= 1:
             return 1.0
-        return min(5.0, 1.0 + (self.combo - 1) * 0.5)
+        return min(COMBO_MULT_CAP, round(1.0 + (self.combo - 1) * COMBO_MULT_STEP, 1))
 
     def start_playing(self):
         self.state = "PLAYING"

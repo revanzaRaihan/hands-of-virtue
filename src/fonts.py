@@ -1,5 +1,8 @@
 import os
-import pygame
+try:
+    import pygame
+except ImportError:
+    pygame = None
 from settings import ASSETS_DIR
 
 _cache = {}
