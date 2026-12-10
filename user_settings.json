@@ -1,0 +1,8 @@
+{
+  "master_volume": 0.1,
+  "bgm_volume": 0.4,
+  "sfx_volume": 0.48,
+  "muted": false,
+  "screen_shake": true,
+  "fullscreen": true
+}
