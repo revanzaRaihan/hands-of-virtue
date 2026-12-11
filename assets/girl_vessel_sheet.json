@@ -1,0 +1,25 @@
+{
+  "image": "girl_vessel_sheet.png",
+  "frame_width": 96,
+  "frame_height": 108,
+  "animations": {
+    "run": {
+      "row": 0,
+      "frames": 6,
+      "fps": 12,
+      "loop": true
+    },
+    "tremble": {
+      "row": 1,
+      "frames": 6,
+      "fps": 14,
+      "loop": true
+    },
+    "engulf": {
+      "row": 2,
+      "frames": 8,
+      "fps": 9,
+      "loop": false
+    }
+  }
+}

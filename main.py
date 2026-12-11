@@ -26,6 +26,7 @@ from audio import audio
 from settings_menu import UserSettings, SettingsMenu
 from save_manager import SaveManager
 from prologue_cutscene import PrologueCutscene
+from merged_encounter import Day3EncounterController
 from web_preview import TARGET_WEB_FPS, WebPreviewBridge, should_use_web_preview
 
 
@@ -118,6 +119,7 @@ def main():
     hand = PunchHand()
     shake = ScreenShake()
     shake.set_enabled(user_settings.screen_shake)
+    day3_encounter = Day3EncounterController()
 
     def handle_fullscreen_toggle(enabled):
         nonlocal screen
@@ -176,6 +178,7 @@ def main():
         rapid_punch_cd = 0.0
         hud_settings_hovered = False
         prev_hud_settings_hovered = False
+        day3_encounter.reset_for_day(round_mgr.round_number)
 
     def load_saved_run():
         nonlocal mobs, rapid_punch_cd, hud_settings_hovered, prev_hud_settings_hovered
@@ -202,6 +205,7 @@ def main():
         prev_hud_settings_hovered = False
         lighting.randomize_atmosphere()
         mobs = spawn_wave(round_mgr.round_number)
+        day3_encounter.reset_for_day(round_mgr.round_number)
 
         if data["phase"] == "GUILD":
             round_mgr.state = "ROUND_END"
@@ -272,6 +276,7 @@ def main():
 
             for target_mob, dealt, is_direct in targets:
                 was_shiny = getattr(target_mob, "is_shiny", False)
+                was_elite = getattr(target_mob, "is_elite", False)
                 reward = target_mob.take_damage(dealt)
                 txt = f"{dealt}!" if (is_direct and is_crit) else f"-{dealt}"
                 col = GOLD_COLOR if (is_direct and is_crit) else TEXT_COLOR
@@ -279,7 +284,10 @@ def main():
 
                 if reward > 0:
                     round_mgr.register_kill()
-                    if was_shiny:
+                    if was_elite:
+                        audio.play_merged_defy()
+                        audio.play_shiny_kill(combo=round_mgr.combo)
+                    elif was_shiny:
                         audio.play_shiny_kill(combo=round_mgr.combo)
                     else:
                         audio.play_slime_kill(combo=round_mgr.combo)
@@ -288,7 +296,44 @@ def main():
                         int(round(reward * round_mgr.get_multiplier() * skill_tree.get_coin_mult())),
                     )
                     coins.extend(spawn_slime_loot(target_mob.x, target_mob.y, final_reward))
-                    if was_shiny:
+                    if was_elite:
+                        shake.trigger(18, 0.34)
+                        rings.append(
+                            ImpactRing(
+                                target_mob.x,
+                                target_mob.y,
+                                max_radius=96,
+                                color=(198, 64, 62),
+                                duration=0.32,
+                                width=4,
+                            )
+                        )
+                        rings.append(
+                            ImpactRing(
+                                target_mob.x,
+                                target_mob.y,
+                                max_radius=68,
+                                color=GOLD_COLOR,
+                                duration=0.28,
+                                width=3,
+                            )
+                        )
+                        for _ in range(18):
+                            particles.append(
+                                Particle(
+                                    target_mob.x,
+                                    target_mob.y - 12,
+                                    random.choice([GOLD_COLOR, (112, 218, 92), (192, 54, 56)]),
+                                    speed_range=(110, 290),
+                                    size_range=(3, 7),
+                                    life_range=(0.26, 0.58),
+                                )
+                            )
+                        vfx_list.append(SpriteVFX(target_mob.x, target_mob.y, variant="kill", scale=1.95))
+                        effects.append(
+                            FloatingText(f"THE MERGED SLAIN! +{final_reward}g", target_mob.x, target_mob.y - 52, GOLD_COLOR)
+                        )
+                    elif was_shiny:
                         shake.trigger(15, 0.26)
                         rings.append(
                             ImpactRing(
@@ -433,15 +478,27 @@ def main():
                     hand.punch()
 
             elif round_mgr.state == "PLAYING":
-                if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                if event.type == pygame.MOUSEBUTTONDOWN and event.button == 3:
+                    if not day3_encounter.is_cutscene_active() and not hand.is_stunned():
+                        day3_encounter.trigger_right_click_block()
+                        hand.set_blocking(True)
+                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     if get_settings_ui_rect().collidepoint(event.pos):
                         hand.set_mode("ui")
                         hand.click()
                         settings_menu.open("ingame")
                         continue
-                    execute_punch(event.pos, is_rapid=False)
-                    rapid_rate = skill_tree.get_rapid_punch_rate()
-                    rapid_punch_cd = (1.0 / rapid_rate) if rapid_rate > 0.0 else 0.0
+                    if day3_encounter.is_cutscene_active():
+                        continue
+                    if day3_encounter.handle_left_click(
+                        event.pos, shake=shake, effects=effects, rings=rings, particles=particles
+                    ):
+                        hand.punch(rapid_rate=skill_tree.get_rapid_punch_rate())
+                        continue
+                    if not hand.is_stunned() and not hand.blocking:
+                        execute_punch(event.pos, is_rapid=False)
+                        rapid_rate = skill_tree.get_rapid_punch_rate()
+                        rapid_punch_cd = (1.0 / rapid_rate) if rapid_rate > 0.0 else 0.0
 
             elif round_mgr.state == "ROUND_END":
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
@@ -542,41 +599,74 @@ def main():
                     rapid_holding=False,
                 )
             elif round_mgr.state == "PLAYING":
-                round_mgr.update(dt)
-                for mob in mobs:
-                    mob.update(dt)
+                mouse_buttons = web_bridge.get_mouse_pressed(pygame)
+                left_held = bool(mouse_buttons[0]) if len(mouse_buttons) >= 1 else False
+                right_held = bool(mouse_buttons[2]) if len(mouse_buttons) >= 3 else False
+
+                day3_encounter.update(
+                    dt,
+                    round_mgr,
+                    mobs,
+                    right_mouse_held=right_held,
+                    hand=hand,
+                    shake=shake,
+                    effects=effects,
+                    rings=rings,
+                    particles=particles,
+                )
 
                 hud_settings_hovered = get_settings_ui_rect().collidepoint(mouse_pos)
                 if hud_settings_hovered and not prev_hud_settings_hovered:
                     audio.play_hover()
                 prev_hud_settings_hovered = hud_settings_hovered
 
-                rapid_rate = skill_tree.get_rapid_punch_rate()
-                rapid_holding = (
-                    rapid_rate > 0.0
-                    and web_bridge.get_mouse_pressed(pygame)[0]
-                    and not hud_settings_hovered
-                )
-                if rapid_holding:
-                    rapid_punch_cd -= dt
-                    if rapid_punch_cd <= 0.0:
-                        execute_punch(mouse_pos, is_rapid=True)
-                        rapid_punch_cd = max(0.03, rapid_punch_cd + 1.0 / rapid_rate)
-                else:
+                if day3_encounter.is_cutscene_active():
                     rapid_punch_cd = 0.0
+                    hand.set_blocking(False)
+                    hand.set_mode("ui" if hud_settings_hovered else "combat")
+                    hand.update(dt, hovering_target=False, impact_radius=0, rapid_rate=0.0, rapid_holding=False)
+                else:
+                    round_mgr.update(dt)
+                    for mob in mobs:
+                        if not getattr(mob, "is_elite", False):
+                            mob.update(dt)
 
-                hand.set_mode("ui" if hud_settings_hovered else "combat")
-                impact_r = skill_tree.get_impact_radius()
-                hovering_mob = (not hud_settings_hovered) and any(
-                    m.is_clicked(mouse_pos, bonus_radius=impact_r) for m in mobs
-                )
-                hand.update(
-                    dt,
-                    hovering_target=hovering_mob,
-                    impact_radius=impact_r,
-                    rapid_rate=rapid_rate,
-                    rapid_holding=rapid_holding,
-                )
+                    blocking_now = (
+                        day3_encounter.is_blocking_active(right_held)
+                        and not hud_settings_hovered
+                        and not day3_encounter.is_grabbing_screen()
+                    )
+                    hand.set_mode("ui" if hud_settings_hovered else "combat")
+                    hand.set_blocking(blocking_now)
+
+                    rapid_rate = skill_tree.get_rapid_punch_rate()
+                    rapid_holding = (
+                        rapid_rate > 0.0
+                        and left_held
+                        and not hud_settings_hovered
+                        and not blocking_now
+                        and not hand.is_stunned()
+                        and not day3_encounter.is_grabbing_screen()
+                    )
+                    if rapid_holding:
+                        rapid_punch_cd -= dt
+                        if rapid_punch_cd <= 0.0:
+                            execute_punch(mouse_pos, is_rapid=True)
+                            rapid_punch_cd = max(0.03, rapid_punch_cd + 1.0 / rapid_rate)
+                    else:
+                        rapid_punch_cd = 0.0
+
+                    impact_r = skill_tree.get_impact_radius()
+                    hovering_mob = (not hud_settings_hovered) and any(
+                        m.is_clicked(mouse_pos, bonus_radius=impact_r) for m in mobs
+                    )
+                    hand.update(
+                        dt,
+                        hovering_target=hovering_mob,
+                        impact_radius=impact_r,
+                        rapid_rate=rapid_rate,
+                        rapid_holding=rapid_holding,
+                    )
             elif round_mgr.state == "DAY_ENDING":
                 hud_settings_hovered = False
                 prev_hud_settings_hovered = False
@@ -628,6 +718,7 @@ def main():
                         combo_duration=skill_tree.get_combo_duration(),
                     )
                     mobs = spawn_wave(round_mgr.round_number)
+                    day3_encounter.reset_for_day(round_mgr.round_number)
                     lighting.randomize_atmosphere()
                     intro.reset(round_mgr.round_number, round_mgr.bill)
                     coins.clear()
@@ -675,6 +766,7 @@ def main():
             env.draw_ground(world_surf, offset)
             for mob in sorted(mobs, key=lambda m: m.y):
                 mob.draw(world_surf, offset)
+            day3_encounter.draw_world_layer(world_surf, offset)
             for c in coins:
                 if c.state != "FLY":
                     c.draw(world_surf, offset)
@@ -704,6 +796,7 @@ def main():
                 intro.get_hud_progress(),
                 settings_hovered=(hud_settings_hovered and not settings_menu.is_open),
             )
+            day3_encounter.draw_fourth_wall_overlay(screen)
             if round_mgr.state == "INTRO" and not dawn_trans.is_active():
                 intro.draw(screen)
 
@@ -711,7 +804,8 @@ def main():
         dawn_trans.draw(screen)
         if settings_menu.is_open:
             settings_menu.draw(screen, mouse_pos)
-        hand.draw(screen, mouse_pos, get_nearest_target(mouse_pos, mobs))
+        if settings_menu.is_open or not day3_encounter.is_cutscene_active() or hud_settings_hovered:
+            hand.draw(screen, mouse_pos, get_nearest_target(mouse_pos, mobs))
 
         pygame.display.flip()
         web_bridge.publish_frame(pygame, screen)

@@ -78,6 +78,13 @@ SFX_REGISTRY = {
     "lady_sad": (["lady_sad_0", "lady_sad_1", "lady_sad_2", "lady_sad_3"], 0.38, 0.075),
     "footstep": (["footstep_0", "footstep_1"], 0.48, 0.14),
     "door_close": (["door_close"], 0.80, 0.20),
+
+    # Day 3 The Merged Elite & Fourth-Wall Screen Attacks
+    "merged_emerge": (["merged_emerge"], 0.90, 0.25),
+    "merged_grab": (["merged_grab"], 0.92, 0.12),
+    "merged_slash": (["merged_slash"], 0.86, 0.08),
+    "merged_block": (["merged_block"], 0.90, 0.08),
+    "merged_defy": (["merged_defy"], 0.94, 0.12),
 }
 
 BGM_REGISTRY = {
@@ -462,6 +469,21 @@ class AudioManager:
 
     def play_upgrade(self, is_keystone=False):
         return self.play("upgrade_keystone" if is_keystone else "upgrade_buy")
+
+    def play_merged_emerge(self):
+        return self.play("merged_emerge")
+
+    def play_merged_grab(self):
+        return self.play("merged_grab")
+
+    def play_merged_slash(self):
+        return self.play("merged_slash")
+
+    def play_merged_block(self):
+        return self.play("merged_block")
+
+    def play_merged_defy(self):
+        return self.play("merged_defy")
 
 
 audio = AudioManager()

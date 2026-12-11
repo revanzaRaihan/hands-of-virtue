@@ -171,6 +171,12 @@ class PunchHand:
         self.dual_jitter = [(0, 0), (0, 0)]
         self._next_dual_hand = 0
 
+        # Right-click Guard / Block stance & Fourth-Wall Stun feedback
+        self.blocking = False
+        self.block_blend = 0.0
+        self.block_parry_timer = 0.0
+        self.stun_timer = 0.0
+
     def is_dual_hands(self):
         return self.mode == "combat" and self.rapid_rate > 0.0
 
@@ -199,8 +205,26 @@ class PunchHand:
             self.dual_active = [False, False]
             self.dual_timers = [0.0, 0.0]
             self.dual_jitter = [(0, 0), (0, 0)]
+            self.blocking = False
+            self.block_blend = 0.0
+            self.block_parry_timer = 0.0
+            self.stun_timer = 0.0
         else:
             self.click_timer = 0.0
+
+    def set_blocking(self, blocking):
+        self.blocking = bool(blocking) and self.mode == "combat" and self.stun_timer <= 0.0
+
+    def trigger_block_parry(self):
+        self.block_parry_timer = 0.34
+
+    def trigger_stun(self, duration=0.65):
+        self.stun_timer = max(self.stun_timer, float(duration))
+        self.blocking = False
+        self.rapid_holding = False
+
+    def is_stunned(self):
+        return self.stun_timer > 0.0
 
     def click(self):
         self.click_timer = self.click_duration
@@ -238,13 +262,26 @@ class PunchHand:
 
         if self.click_timer > 0.0:
             self.click_timer = max(0.0, self.click_timer - dt)
+        if self.block_parry_timer > 0.0:
+            self.block_parry_timer = max(0.0, self.block_parry_timer - dt)
+        if self.stun_timer > 0.0:
+            self.stun_timer = max(0.0, self.stun_timer - dt)
+            if self.stun_timer > 0.0:
+                self.blocking = False
 
         if self.mode == "ui":
             self.rapid_holding = False
             self.flurry_blend = 0.0
+            self.blocking = False
+            self.block_blend = 0.0
             return
 
-        self.rapid_holding = bool(rapid_holding and self.rapid_rate > 0.0)
+        if self.blocking:
+            self.block_blend = min(1.0, self.block_blend + dt * 16.0)
+        else:
+            self.block_blend = max(0.0, self.block_blend - dt * 12.0)
+
+        self.rapid_holding = bool(rapid_holding and self.rapid_rate > 0.0 and not self.blocking and self.stun_timer <= 0.0)
         max_idx = float(self._frame_counts["clench"] - 1)
 
         if self.rapid_rate > 0.0:
@@ -422,20 +459,48 @@ class PunchHand:
             pygame.draw.circle(ring_surf, ring_col, (rc, rc), ring_r, 2)
             screen.blit(ring_surf, (mouse_pos[0] - rc, mouse_pos[1] - rc))
 
+        # Draw crisp right-click Guard / Block ward shield around the braced hand(s)
+        if self.block_blend > 0.04 or self.block_parry_timer > 0.0:
+            ward_r = int(42 + self.block_parry_timer * 48)
+            ws = ward_r * 2 + 16
+            wc = ws // 2
+            ward_surf = pygame.Surface((ws, ws), pygame.SRCALPHA)
+            parry_boost = min(1.0, self.block_parry_timer / 0.34)
+            alpha = int(min(235, 165 * self.block_blend + 150 * parry_boost))
+            rim_col = (255, 246, 206, alpha) if parry_boost > 0.1 else (228, 194, 126, alpha)
+            fill_col = (212, 174, 96, int(alpha * 0.22))
+            pygame.draw.circle(ward_surf, fill_col, (wc, wc), ward_r - 3)
+            pygame.draw.circle(ward_surf, (10, 8, 12, alpha), (wc, wc), ward_r + 2, 4)
+            pygame.draw.circle(ward_surf, rim_col, (wc, wc), ward_r, 3)
+            pygame.draw.circle(ward_surf, (132, 102, 64, int(alpha * 0.85)), (wc, wc), ward_r - 7, 1)
+            # Four cardinal brass guard ticks
+            for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0)):
+                p1 = (wc + dx * (ward_r - 6), wc + dy * (ward_r - 6))
+                p2 = (wc + dx * (ward_r + 4), wc + dy * (ward_r + 4))
+                pygame.draw.line(ward_surf, rim_col, p1, p2, 3)
+            screen.blit(ward_surf, (int(mouse_pos[0] - wc), int(mouse_pos[1] - wc)))
+
         poses = self.get_render_poses(mouse_pos, target_pos)
         # Draw the striking (further forward) fist on top of the chambering fist
         poses.sort(key=lambda item: item["thrust"])
 
+        stun_jx = 0
+        if self.stun_timer > 0.0:
+            stun_jx = int(math.sin(self.stun_timer * 58.0) * 6.0)
+
         for pose in poses:
             bank = self.anims_left if pose["side"] == "left" else self.anims
-            frame = bank[pose["anim"]][pose["frame_idx"]]
+            anim_name = "clench" if self.block_blend > 0.35 else pose["anim"]
+            frame_idx = 0 if self.block_blend > 0.35 else pose["frame_idx"]
+            frame = bank[anim_name][frame_idx]
             surf = frame
-            scale = pose["scale"]
+            scale = pose["scale"] * (1.0 + 0.10 * self.block_blend)
             if abs(scale - 1.0) > 1e-3:
                 w = max(1, int(self.fw * scale))
                 h = max(1, int(self.fh * scale))
                 surf = pygame.transform.scale(surf, (w, h))
-            surf = pygame.transform.rotate(surf, pose["angle"])
+            angle = pose["angle"] * (1.0 - self.block_blend)
+            surf = pygame.transform.rotate(surf, angle)
 
             if pose["afterimage_alpha"] > 4 and pose["afterimage_center"] is not None:
                 ghost = surf.copy()
@@ -446,6 +511,6 @@ class PunchHand:
                 screen.blit(ghost, g_rect)
 
             rect = surf.get_rect(
-                center=(int(round(pose["center"][0])), int(round(pose["center"][1])))
+                center=(int(round(pose["center"][0])) + stun_jx, int(round(pose["center"][1])))
             )
             screen.blit(surf, rect)
