@@ -132,9 +132,11 @@ class _FourthWallAssets:
             cls.screen_crack = pygame.image.load(crack_path).convert_alpha()
 
         sl_anims, sl_flip, _ = _load_sheet("slime_sheet.json", "slime_sheet.png")
-        if sl_anims and "sprint" in sl_anims:
-            cls.slime_run_frames = sl_anims["sprint"]
-            cls.slime_run_frames_flip = sl_flip["sprint"]
+        if sl_anims:
+            key = "walk" if "walk" in sl_anims else ("sprint" if "sprint" in sl_anims else None)
+            if key is not None:
+                cls.slime_run_frames = sl_anims[key]
+                cls.slime_run_frames_flip = sl_flip[key]
 
 
 # ---------------------------------------------------------------------------
@@ -142,31 +144,35 @@ class _FourthWallAssets:
 # ---------------------------------------------------------------------------
 
 class Day3VesselCutscene:
-    """In-world scripted animation on the grass battleground at Day 3, 20s elapsed:
-    1. RUN_IN:       Little girl sprints into the middle of the grass clearing.
-    2. TREMBLE:      She halts, shivering & trembling in terror as slimes surround her.
-    3. SWARM_ENGULF: Slimes rush straight into her from every angle, squeezing inside her.
-    4. EMERGE:       Bursting vessel flash -> THE MERGED stands awakened in the clearing!
+    """Slow cinematic in-world sequence on the grass battleground at Day 3, 20s elapsed:
+    1. STAGGER_WALK: Girl walks slowly and staggered into the middle of the grass clearing.
+    2. COLLAPSE:     Her legs give out; she drops to her knees and curls onto the grass.
+    3. STICK_LEGS:   Slimes creep slowly across the grass and begin sticking to her bare legs & feet.
+    4. STICK_TORSO:  More slimes slowly crawl over her curled hips, dress, and torso.
+    5. STICK_HEAD:   Final slimes slowly ooze across her shoulders and head, swelling into the slime pile.
+    6. EMERGE:       Soft shudder & pulse -> THE MERGED (melted slime monster with girl curled inside) awakens!
     """
 
     _anims = None
     _anim_meta = None
 
-    RUN_DUR = 1.50
-    TREMBLE_DUR = 1.25
-    ENGULF_DUR = 2.15
-    EMERGE_DUR = 1.55
+    STAGGER_DUR = 3.80
+    COLLAPSE_DUR = 2.05
+    STICK_LEGS_DUR = 2.45
+    STICK_TORSO_DUR = 2.55
+    STICK_HEAD_DUR = 2.70
+    EMERGE_DUR = 1.75
 
     def __init__(self, headless=False):
         self.headless = headless
         self.active = False
-        self.phase = "IDLE"  # IDLE, RUN_IN, TREMBLE, SWARM_ENGULF, EMERGE, DONE
+        self.phase = "IDLE"  # IDLE, STAGGER_WALK, COLLAPSE, STICK_LEGS, STICK_TORSO, STICK_HEAD, EMERGE, DONE
         self.phase_timer = 0.0
-        self.girl_x = 120.0
+        self.girl_x = 140.0
         self.girl_y = float(HEIGHT // 2 + 12)
         self.center_x = float(WIDTH // 2)
         self.center_y = float(HEIGHT // 2 + 12)
-        self.anim_state = "run"
+        self.anim_state = "stagger_walk"
         self.anim_timer = 0.0
         self.frame_index = 0
         self.swarm_slimes = []
@@ -174,6 +180,7 @@ class Day3VesselCutscene:
         self.vignette_alpha = 0.0
         self.merged_spawned = False
         self._step_sound_cd = 0.0
+        self._collapse_thud_played = False
         self._slime_anim_t = 0.0
         if not headless:
             self._load_sprites()
@@ -189,50 +196,82 @@ class Day3VesselCutscene:
 
     def start(self):
         self.active = True
-        self.phase = "RUN_IN"
+        self.phase = "STAGGER_WALK"
         self.phase_timer = 0.0
-        self.girl_x = 110.0
+        self.girl_x = 140.0
         self.girl_y = self.center_y
-        self.anim_state = "run"
+        self.anim_state = "stagger_walk"
         self.anim_timer = 0.0
         self.frame_index = 0
         self.flash_alpha = 0.0
         self.vignette_alpha = 0.0
         self.merged_spawned = False
-        self._step_sound_cd = 0.0
+        self._step_sound_cd = 0.25
+        self._collapse_thud_played = False
         self._slime_anim_t = 0.0
         self.swarm_slimes = self._build_swarm_slimes()
-        audio.set_bgm_duck(0.55)
+        audio.set_bgm_duck(0.48)
 
     def _build_swarm_slimes(self):
+        """Three slow waves targeting her legs (wave 0), torso (wave 1), and head (wave 2)."""
+        specs = [
+            # Wave 0 -> sticking to her bare legs & feet (right side of curled figure)
+            (0, 0.10, 290.0, 26.0, 22.0, 24.0, 0.05),
+            (0, -0.35, 310.0, 20.0, 26.0, 18.0, 0.35),
+            (0, 0.58, 285.0, 18.0, 20.0, 30.0, 0.65),
+            # Wave 1 -> sticking to her curled hips, back, and torso (center)
+            (1, -1.25, 295.0, 4.0, 6.0, 14.0, 0.08),
+            (1, 1.38, 285.0, 0.0, 2.0, 24.0, 0.40),
+            (1, -0.78, 320.0, 10.0, 10.0, 16.0, 0.72),
+            # Wave 2 -> sticking over her shoulders and head (left side of curled figure)
+            (2, 2.65, 295.0, -20.0, -22.0, 12.0, 0.12),
+            (2, -2.55, 305.0, -18.0, -20.0, 18.0, 0.52),
+        ]
         slimes = []
-        count = 8
-        for i in range(count):
-            ang = (i / float(count)) * math.tau + (0.18 if i % 2 == 0 else -0.14)
-            dist = 340.0 + (i % 3) * 45.0
+        for wave, ang, dist, ox, _unused, oy, delay in specs:
             sx = self.center_x + math.cos(ang) * dist
-            sy = self.center_y + math.sin(ang) * (dist * 0.62)
-            # Target different entry points across her body (head, chest, shoulders, waist, legs)
-            entry_ox = math.cos(ang) * 8.0
-            entry_oy = -22.0 + (i % 4) * 12.0
+            sy = self.center_y + math.sin(ang) * (dist * 0.58)
+            tx = self.center_x + ox
+            ty = self.center_y + oy
             slimes.append({
+                "wave": wave,
                 "sx": sx,
                 "sy": sy,
                 "x": sx,
                 "y": sy,
-                "tx": self.center_x + entry_ox,
-                "ty": self.center_y + entry_oy,
-                "delay": (i % 4) * 0.16,
+                "tx": tx,
+                "ty": ty,
+                "delay": delay,
+                "progress": 0.0,
                 "absorbed": False,
-                "facing_right": sx < self.center_x,
-                "scale": 0.92 + (i % 3) * 0.08,
+                "facing_right": sx < tx,
+                "scale": 0.90 + (wave * 0.05),
+                "visible": False,
             })
         return slimes
 
     def _advance_anim(self, dt):
-        fps_map = {"run": 12.0, "tremble": 14.0, "engulf": 7.5}
-        count_map = {"run": 6, "tremble": 6, "engulf": 8}
-        loop_map = {"run": True, "tremble": True, "engulf": False}
+        fps_map = {
+            "stagger_walk": 6.0,
+            "collapse": 5.0,
+            "curled_legs": 5.0,
+            "curled_torso": 5.0,
+            "curled_head": 4.0,
+        }
+        count_map = {
+            "stagger_walk": 8,
+            "collapse": 6,
+            "curled_legs": 6,
+            "curled_torso": 6,
+            "curled_head": 6,
+        }
+        loop_map = {
+            "stagger_walk": True,
+            "collapse": False,
+            "curled_legs": True,
+            "curled_torso": True,
+            "curled_head": False,
+        }
 
         if self._anim_meta and self.anim_state in self._anim_meta:
             info = self._anim_meta[self.anim_state]
@@ -240,7 +279,7 @@ class Day3VesselCutscene:
             frames = int(info["frames"])
             loop = bool(info["loop"])
         else:
-            fps = fps_map.get(self.anim_state, 10.0)
+            fps = fps_map.get(self.anim_state, 5.0)
             frames = count_map.get(self.anim_state, 6)
             loop = loop_map.get(self.anim_state, True)
 
@@ -259,8 +298,50 @@ class Day3VesselCutscene:
             self.anim_timer = 0.0
             self.frame_index = 0
 
+    def _update_slime_wave(self, wave_idx, travel_dur, particles=None, shake=None):
+        """Move all slimes belonging to `wave_idx` slowly across the grass until they stick to her body."""
+        any_stuck = False
+        for sl in self.swarm_slimes:
+            if sl["wave"] != wave_idx:
+                continue
+            sl["visible"] = True
+            if sl["absorbed"]:
+                any_stuck = True
+                continue
+            local_t = self.phase_timer - sl["delay"]
+            if local_t <= 0.0:
+                continue
+            u = min(1.0, local_t / max(0.1, travel_dur))
+            # Smooth slow creeping ease-in-out
+            eased = u * u * (3.0 - 2.0 * u)
+            sl["progress"] = eased
+            sl["x"] = sl["sx"] + (sl["tx"] - sl["sx"]) * eased
+            sl["y"] = sl["sy"] + (sl["ty"] - sl["sy"]) * eased
+            # Gently flatten/melt into her body over the final 22% of approach
+            if u > 0.78:
+                sl["scale"] = max(0.42, 0.94 - (u - 0.78) * 2.2)
+            if u >= 1.0:
+                sl["absorbed"] = True
+                any_stuck = True
+                audio.play("slime_kill", volume_scale=0.45, cooldown_override=0.14)
+                if shake is not None:
+                    shake.trigger(3, 0.12)
+                if particles is not None:
+                    for _ in range(5):
+                        particles.append(
+                            Particle(
+                                sl["tx"],
+                                sl["ty"],
+                                random.choice([(68, 174, 78), (118, 218, 96), (40, 120, 62)]),
+                                speed_range=(18, 65),
+                                size_range=(2, 5),
+                                life_range=(0.28, 0.56),
+                            )
+                        )
+        return any_stuck
+
     def update(self, dt, shake=None, particles=None, rings=None):
-        """Advance cutscene. Returns 'SPAWN_MERGED' once on emerge, 'DONE' when finished, else None."""
+        """Advance slow cinematic cutscene. Returns 'SPAWN_MERGED' on EMERGE, 'DONE' on finish, else None."""
         if not self.active:
             return None
 
@@ -269,124 +350,139 @@ class Day3VesselCutscene:
         self._advance_anim(dt)
 
         if self.flash_alpha > 0.0:
-            self.flash_alpha = max(0.0, self.flash_alpha - dt * 320.0)
+            self.flash_alpha = max(0.0, self.flash_alpha - dt * 190.0)
 
-        if self.phase == "RUN_IN":
-            p = min(1.0, self.phase_timer / self.RUN_DUR)
-            eased = 1.0 - (1.0 - p) ** 2
-            self.girl_x = 110.0 + (self.center_x - 110.0) * eased
-            self.girl_y = self.center_y + math.sin(p * math.pi * 5.0) * 3.0
-            self.vignette_alpha = min(125.0, p * 125.0)
+        if self.phase == "STAGGER_WALK":
+            p = min(1.0, self.phase_timer / self.STAGGER_DUR)
+            # Slow heavy staggered limp curve: slight hesitation dip on every step
+            stagger_p = min(1.0, max(0.0, p - 0.022 * math.sin(p * math.pi * 6.0)))
+            self.girl_x = 140.0 + (self.center_x - 140.0) * stagger_p
+            self.girl_y = self.center_y + abs(math.sin(p * math.pi * 6.0)) * 2.4
+            self.vignette_alpha = min(115.0, p * 115.0)
             self._step_sound_cd -= dt
             if self._step_sound_cd <= 0.0:
-                self._step_sound_cd = 0.24
-                audio.play("footstep", volume_scale=0.65)
+                self._step_sound_cd = 0.58
+                audio.play("footstep", volume_scale=0.50)
                 if particles is not None:
                     particles.append(
                         Particle(
-                            self.girl_x - 10,
-                            self.girl_y + 24,
-                            (124, 146, 98),
-                            speed_range=(22, 65),
+                            self.girl_x - 8,
+                            self.girl_y + 34,
+                            (112, 134, 88),
+                            speed_range=(10, 34),
                             size_range=(2, 4),
-                            life_range=(0.18, 0.34),
+                            life_range=(0.24, 0.44),
                         )
                     )
-            if self.phase_timer >= self.RUN_DUR:
-                self.phase = "TREMBLE"
+            if self.phase_timer >= self.STAGGER_DUR:
+                self.phase = "COLLAPSE"
                 self.phase_timer = 0.0
                 self.girl_x = self.center_x
                 self.girl_y = self.center_y
-                self._set_anim("tremble")
+                self._set_anim("collapse")
 
-        elif self.phase == "TREMBLE":
-            p = min(1.0, self.phase_timer / self.TREMBLE_DUR)
-            self.vignette_alpha = 125.0 + p * 35.0
-            # Slimes creep out of the forest perimeter into view around her
-            for sl in self.swarm_slimes:
-                creep = 0.22 * p
-                sl["x"] = sl["sx"] + (sl["tx"] - sl["sx"]) * creep
-                sl["y"] = sl["sy"] + (sl["ty"] - sl["sy"]) * creep
-            if self.phase_timer >= self.TREMBLE_DUR:
-                self.phase = "SWARM_ENGULF"
-                self.phase_timer = 0.0
-                self._set_anim("engulf")
-
-        elif self.phase == "SWARM_ENGULF":
-            p = min(1.0, self.phase_timer / self.ENGULF_DUR)
-            self.vignette_alpha = 160.0 + p * 45.0
-            for sl in self.swarm_slimes:
-                if sl["absorbed"]:
-                    continue
-                local_t = self.phase_timer - sl["delay"]
-                if local_t <= 0.0:
-                    continue
-                rush = min(1.0, local_t / 0.85)
-                eased = rush * rush
-                # Start from creep position (0.22) and dive straight into her body (1.0)
-                frac = 0.22 + 0.78 * eased
-                sl["x"] = sl["sx"] + (sl["tx"] - sl["sx"]) * frac
-                sl["y"] = sl["sy"] + (sl["ty"] - sl["sy"]) * frac
-                # Shrink slightly right as the slime forces inside her body
-                if rush > 0.72:
-                    sl["scale"] = max(0.32, 1.0 - (rush - 0.72) * 2.3)
-                if rush >= 1.0:
-                    sl["absorbed"] = True
-                    audio.play("slime_kill", volume_scale=0.62, cooldown_override=0.06)
-                    if shake is not None:
-                        shake.trigger(6, 0.14)
-                    if particles is not None:
-                        for _ in range(7):
-                            particles.append(
-                                Particle(
-                                    sl["tx"],
-                                    sl["ty"],
-                                    random.choice([(78, 188, 84), (168, 42, 48), (118, 224, 102)]),
-                                    speed_range=(45, 165),
-                                    size_range=(3, 6),
-                                    life_range=(0.22, 0.48),
-                                )
+        elif self.phase == "COLLAPSE":
+            p = min(1.0, self.phase_timer / self.COLLAPSE_DUR)
+            self.vignette_alpha = 115.0 + p * 25.0
+            if not self._collapse_thud_played and p >= 0.48:
+                self._collapse_thud_played = True
+                audio.play("footstep", volume_scale=0.72)
+                if shake is not None:
+                    shake.trigger(3, 0.14)
+                if particles is not None:
+                    for _ in range(6):
+                        particles.append(
+                            Particle(
+                                self.center_x + random.uniform(-16, 16),
+                                self.center_y + 32,
+                                (104, 128, 82),
+                                speed_range=(16, 48),
+                                size_range=(2, 4),
+                                life_range=(0.26, 0.50),
                             )
+                        )
+            # First slimes slowly appear along the distant grass edge as she falls
+            if p >= 0.55:
+                for sl in self.swarm_slimes:
+                    if sl["wave"] == 0:
+                        sl["visible"] = True
+            if self.phase_timer >= self.COLLAPSE_DUR:
+                self.phase = "STICK_LEGS"
+                self.phase_timer = 0.0
 
-            if self.phase_timer >= self.ENGULF_DUR:
+        elif self.phase == "STICK_LEGS":
+            p = min(1.0, self.phase_timer / self.STICK_LEGS_DUR)
+            self.vignette_alpha = 140.0 + p * 20.0
+            any_stuck = self._update_slime_wave(0, travel_dur=1.45, particles=particles, shake=shake)
+            if any_stuck or p >= 0.48:
+                self._set_anim("curled_legs")
+            if self.phase_timer >= self.STICK_LEGS_DUR:
+                for sl in self.swarm_slimes:
+                    if sl["wave"] == 0:
+                        sl["absorbed"] = True
+                self.phase = "STICK_TORSO"
+                self.phase_timer = 0.0
+
+        elif self.phase == "STICK_TORSO":
+            p = min(1.0, self.phase_timer / self.STICK_TORSO_DUR)
+            self.vignette_alpha = 160.0 + p * 20.0
+            any_stuck = self._update_slime_wave(1, travel_dur=1.48, particles=particles, shake=shake)
+            if any_stuck or p >= 0.42:
+                self._set_anim("curled_torso")
+            if self.phase_timer >= self.STICK_TORSO_DUR:
+                for sl in self.swarm_slimes:
+                    if sl["wave"] == 1:
+                        sl["absorbed"] = True
+                self.phase = "STICK_HEAD"
+                self.phase_timer = 0.0
+
+        elif self.phase == "STICK_HEAD":
+            p = min(1.0, self.phase_timer / self.STICK_HEAD_DUR)
+            self.vignette_alpha = 180.0 + p * 25.0
+            any_stuck = self._update_slime_wave(2, travel_dur=1.55, particles=particles, shake=shake)
+            if any_stuck or p >= 0.36:
+                self._set_anim("curled_head")
+            if self.phase_timer >= self.STICK_HEAD_DUR:
+                for sl in self.swarm_slimes:
+                    sl["absorbed"] = True
                 self.phase = "EMERGE"
                 self.phase_timer = 0.0
-                self.flash_alpha = 235.0
+                self.flash_alpha = 195.0
                 self.merged_spawned = True
                 audio.play_merged_emerge()
                 if shake is not None:
-                    shake.trigger(16, 0.42)
+                    shake.trigger(12, 0.42)
                 if rings is not None:
                     rings.append(
                         ImpactRing(
                             self.center_x,
-                            self.center_y - 10,
-                            max_radius=128,
-                            color=(168, 52, 56),
-                            duration=0.38,
+                            self.center_y + 8,
+                            max_radius=122,
+                            color=(110, 214, 96),
+                            duration=0.46,
                             width=4,
                         )
                     )
                     rings.append(
                         ImpactRing(
                             self.center_x,
-                            self.center_y - 10,
-                            max_radius=92,
-                            color=(110, 214, 96),
-                            duration=0.32,
+                            self.center_y + 8,
+                            max_radius=86,
+                            color=(168, 52, 56),
+                            duration=0.38,
                             width=3,
                         )
                     )
                 if particles is not None:
-                    for _ in range(24):
+                    for _ in range(20):
                         particles.append(
                             Particle(
                                 self.center_x,
-                                self.center_y - 12,
-                                random.choice([(66, 174, 78), (184, 54, 54), (218, 240, 146)]),
-                                speed_range=(95, 310),
-                                size_range=(3, 7),
-                                life_range=(0.30, 0.65),
+                                self.center_y + 6,
+                                random.choice([(68, 174, 78), (118, 218, 96), (176, 56, 56)]),
+                                speed_range=(55, 195),
+                                size_range=(3, 6),
+                                life_range=(0.35, 0.72),
                             )
                         )
                 return "SPAWN_MERGED"
@@ -408,28 +504,28 @@ class Day3VesselCutscene:
         self._load_sprites()
         _FourthWallAssets.ensure_loaded()
 
-        # Draw girl sprite during RUN_IN, TREMBLE, and SWARM_ENGULF
-        if self.phase in ("RUN_IN", "TREMBLE", "SWARM_ENGULF") and self._anims:
+        # Draw girl sprite throughout STAGGER_WALK -> COLLAPSE -> STICK_LEGS -> STICK_TORSO -> STICK_HEAD
+        if self.phase in ("STAGGER_WALK", "COLLAPSE", "STICK_LEGS", "STICK_TORSO", "STICK_HEAD") and self._anims:
             frames = self._anims.get(self.anim_state, [])
             if frames:
                 fr = frames[min(self.frame_index, len(frames) - 1)]
                 jx = 0
-                if self.phase == "TREMBLE":
-                    jx = int(math.sin(self.phase_timer * 56.0) * 3.0)
-                elif self.phase == "SWARM_ENGULF":
-                    jx = int(math.sin(self.phase_timer * 72.0) * 4.5)
+                if self.phase in ("STICK_LEGS", "STICK_TORSO"):
+                    jx = int(math.sin(self.phase_timer * 24.0) * 1.6)
+                elif self.phase == "STICK_HEAD":
+                    jx = int(math.sin(self.phase_timer * 32.0) * 1.2)
                 cx = int(self.girl_x + jx + offset[0])
-                cy = int(self.girl_y - 16 + offset[1])
+                cy = int(self.girl_y - 22 + offset[1])
                 rect = fr.get_rect(center=(cx, cy))
                 surface.blit(fr, rect)
 
-        # Draw rushing slimes converging into her body
-        if self.phase in ("TREMBLE", "SWARM_ENGULF") and _FourthWallAssets.slime_run_frames:
+        # Draw slow creeping slimes approaching & sticking to her legs, torso, and head
+        if self.phase in ("COLLAPSE", "STICK_LEGS", "STICK_TORSO", "STICK_HEAD") and _FourthWallAssets.slime_run_frames:
             frames_r = _FourthWallAssets.slime_run_frames
             frames_l = _FourthWallAssets.slime_run_frames_flip
-            f_idx = int(self._slime_anim_t * 16.0) % len(frames_r)
+            f_idx = int(self._slime_anim_t * 6.5) % len(frames_r)
             for sl in sorted(self.swarm_slimes, key=lambda item: item["y"]):
-                if sl["absorbed"]:
+                if not sl["visible"] or sl["absorbed"]:
                     continue
                 spr = (frames_r if sl["facing_right"] else frames_l)[f_idx]
                 sc = sl["scale"]
@@ -438,42 +534,44 @@ class Day3VesselCutscene:
                         spr,
                         (max(8, int(spr.get_width() * sc)), max(8, int(spr.get_height() * sc))),
                     )
-                rect = spr.get_rect(center=(int(sl["x"] + offset[0]), int(sl["y"] - 10 + offset[1])))
+                rect = spr.get_rect(center=(int(sl["x"] + offset[0]), int(sl["y"] - 8 + offset[1])))
                 surface.blit(spr, rect)
 
     def draw_screen_fx(self, screen):
         if not self.active or pygame is None:
             return
-        # Atmospheric dark crimson-obsidian dread vignette
+        # Atmospheric dark emerald-obsidian dread vignette
         if self.vignette_alpha > 4.0:
             a = int(min(180, self.vignette_alpha))
             vig = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-            # Stepped dark border strips for crisp pixel-art atmosphere
             for i, thickness in enumerate((96, 56, 26)):
                 step_a = int(a * (0.28 + i * 0.24))
-                pygame.draw.rect(vig, (14, 6, 10, step_a), (0, 0, WIDTH, thickness))
-                pygame.draw.rect(vig, (14, 6, 10, step_a), (0, HEIGHT - thickness, WIDTH, thickness))
-                pygame.draw.rect(vig, (14, 6, 10, step_a), (0, thickness, thickness, HEIGHT - thickness * 2))
-                pygame.draw.rect(vig, (14, 6, 10, step_a), (WIDTH - thickness, thickness, thickness, HEIGHT - thickness * 2))
+                pygame.draw.rect(vig, (10, 14, 12, step_a), (0, 0, WIDTH, thickness))
+                pygame.draw.rect(vig, (10, 14, 12, step_a), (0, HEIGHT - thickness, WIDTH, thickness))
+                pygame.draw.rect(vig, (10, 14, 12, step_a), (0, thickness, thickness, HEIGHT - thickness * 2))
+                pygame.draw.rect(vig, (10, 14, 12, step_a), (WIDTH - thickness, thickness, thickness, HEIGHT - thickness * 2))
             screen.blit(vig, (0, 0))
 
-        # Subtle horror caption during Tremble / Engulf
-        if self.phase in ("RUN_IN", "TREMBLE", "SWARM_ENGULF"):
-            if self.phase == "RUN_IN":
-                msg = "Someone runs blindly into the clearing..."
-            elif self.phase == "TREMBLE":
-                msg = "She trembles in the grass as the slimes close in..."
-            else:
-                msg = "The slimes force themselves into a vessel..."
+        # Slow cinematic captions matching each stage of the sequence
+        captions = {
+            "STAGGER_WALK": "A lone girl staggers slowly into the clearing...",
+            "COLLAPSE": "Her strength gives out in the middle of the field...",
+            "STICK_LEGS": "The slimes creep closer... clinging to her legs...",
+            "STICK_TORSO": "Thick green ooze crawls slowly across her torso...",
+            "STICK_HEAD": "It closes over her head... swallowing her whole...",
+        }
+        msg = captions.get(self.phase)
+        if msg:
             fnt = get_font(16, bold=True)
-            tw = fnt.size(msg)[0] + 40
+            tw = fnt.size(msg)[0] + 44
             bar = pygame.Rect(WIDTH // 2 - tw // 2, HEIGHT - 76, tw, 38)
-            draw_ui_badge(screen, bar, label=msg, font=fnt, rim=(176, 84, 78), text_col=(244, 224, 214), align="center")
+            rim_col = (118, 178, 108) if self.phase.startswith("STICK") else (176, 134, 104)
+            draw_ui_badge(screen, bar, label=msg, font=fnt, rim=rim_col, text_col=(244, 232, 214), align="center")
 
-        # Violent emergence flash
+        # Soft emerald-crimson pulse on vessel emergence
         if self.flash_alpha > 2.0:
             fl = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-            fl.fill((176, 62, 66, int(min(240, self.flash_alpha))))
+            fl.fill((82, 164, 92, int(min(200, self.flash_alpha))))
             screen.blit(fl, (0, 0))
 
 
@@ -840,7 +938,7 @@ class MergedElite:
             bar_w = 112
             bar_h = 10
             bx = cx - bar_w // 2
-            by = cy + 62
+            by = cy + 64
             pygame.draw.rect(screen, UI_OUTER_INK, (bx - 3, by - 3, bar_w + 6, bar_h + 6))
             pygame.draw.rect(screen, (24, 16, 19), (bx, by, bar_w, bar_h))
             ratio = max(0.0, min(1.0, self.hp / float(max(1, self.max_hp))))

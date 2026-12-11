@@ -236,308 +236,514 @@ def draw_capsule(px, w, h, x0, y0, x1, y1, r0, r1, ramp, vein_ramp=None, vein_fr
 
 
 # ---------------------------------------------------------------------------
-# 1. Little Girl Vessel Sprite Sheet (32x36 base -> 96x108 at 3x)
+# Clean Medieval Peasant Palette (matched to lady_forge.py & slime_sheet.png)
+# ---------------------------------------------------------------------------
+
+LADY_OUTLINE = (28, 20, 18, 255)
+SLIME_OUTLINE = (14, 40, 26, 255)
+
+P_SKIN_HI  = (246, 218, 194, 255)
+P_SKIN_MID = (228, 190, 162, 255)
+P_SKIN_DK  = (194, 150, 124, 255)
+
+P_HAIR_DK  = (62, 40, 28, 255)
+P_HAIR_MID = (98, 66, 44, 255)
+P_HAIR_HI  = (138, 98, 68, 255)
+
+P_DRESS_HI  = (244, 236, 216, 255)
+P_DRESS_MID = (216, 204, 178, 255)
+P_DRESS_DK  = (172, 158, 132, 255)
+
+P_BODICE_HI  = (124, 138, 162, 255)
+P_BODICE_MID = (88, 102, 128, 255)
+P_BODICE_DK  = (56, 68, 88, 255)
+
+SL_DEEP = (22, 72, 48, 255)
+SL_SHAD = (40, 120, 62, 255)
+SL_BASE = (68, 174, 78, 255)
+SL_LIT  = (118, 218, 96, 255)
+SL_SPEC = (186, 248, 152, 255)
+
+
+def _put(px, w, h, x, y, col):
+    ix, iy = int(round(x)), int(round(y))
+    if 0 <= ix < w and 0 <= iy < h:
+        px[ix, iy] = col
+
+
+def _blend(c1, c2, t):
+    return (
+        int(c1[0] + (c2[0] - c1[0]) * t),
+        int(c1[1] + (c2[1] - c1[1]) * t),
+        int(c1[2] + (c2[2] - c1[2]) * t),
+        255,
+    )
+
+
+def _flat_ellipse(px, w, h, cx, cy, rx, ry, col):
+    if rx <= 0.1 or ry <= 0.1:
+        return
+    for y in range(max(0, int(cy - ry - 1)), min(h, int(cy + ry + 2))):
+        for x in range(max(0, int(cx - rx - 1)), min(w, int(cx + rx + 2))):
+            if ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1.0:
+                px[x, y] = col
+
+
+def _flat_rect(px, w, h, x0, y0, x1, y1, col):
+    for y in range(max(0, int(round(y0))), min(h, int(round(y1)) + 1)):
+        for x in range(max(0, int(round(x0))), min(w, int(round(x1)) + 1)):
+            px[x, y] = col
+
+
+def _flat_line(px, w, h, x0, y0, x1, y1, r, col):
+    steps = max(2, int(math.hypot(x1 - x0, y1 - y0) * 2.0))
+    for i in range(steps + 1):
+        u = i / float(steps)
+        _flat_ellipse(px, w, h, x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, r, r, col)
+
+
+def _draw_glossy_slime_blob(px, w, h, cx, cy, rx, ry, alpha=255, red_vein=0.0):
+    """Draw a glossy slime blob matching sprite_forge.py shading."""
+    if rx <= 0.4 or ry <= 0.4:
+        return
+    x0 = max(0, int(cx - rx - 1))
+    x1 = min(w - 1, int(cx + rx + 1))
+    y0 = max(0, int(cy - ry - 1))
+    y1 = min(h - 1, int(cy + ry + 1))
+    sl_pal = [SL_DEEP, SL_SHAD, SL_BASE, SL_LIT, SL_SPEC]
+    for y in range(y0, y1 + 1):
+        dy = (y - cy) / ry
+        for x in range(x0, x1 + 1):
+            dx = (x - cx) / rx
+            d2 = dx * dx + dy * dy
+            if d2 <= 1.0:
+                nz = math.sqrt(max(0.0, 1.0 - d2))
+                diff = max(0.0, -dx * 0.52 - dy * 0.65 + nz * 0.55)
+                val = 0.14 + diff * 0.78 + ((1.0 - nz) ** 2.4) * 0.22
+                if math.hypot(dx + 0.36, dy + 0.42) < 0.24:
+                    val = 0.97
+                use_pal = sl_pal
+                if red_vein > 0.0 and value_noise(x * 0.22, y * 0.22) < red_vein:
+                    use_pal = CRIMSON_FLESH_RAMP
+                col = pick_dither(use_pal, val, x, y, strength=0.14)
+                px[x, y] = (col[0], col[1], col[2], alpha)
+
+
+def _draw_curled_girl_figure(px, w, h, cx, cy, tint_slime=0.0, shiver_x=0.0, alpha=255):
+    """Draw the peasant girl curled tightly in a fetal position on her side (head left, knees tucked right).
+    When tint_slime > 0, blends her clean medieval colors softly into translucent green slime.
+    """
+    gx = cx + shiver_x
+    gy = cy
+
+    def c(base_col):
+        col = _blend(base_col, SL_BASE, tint_slime) if tint_slime > 0.0 else base_col
+        return (col[0], col[1], col[2], alpha)
+
+    # Curled tucked bare legs & feet (right side of curled body)
+    _flat_ellipse(px, w, h, gx + 6.5, gy + 3.2, 4.2, 2.8, c(P_SKIN_DK))
+    _flat_ellipse(px, w, h, gx + 6.0, gy + 2.8, 3.6, 2.2, c(P_SKIN_MID))
+    _flat_ellipse(px, w, h, gx + 5.2, gy + 2.2, 2.4, 1.5, c(P_SKIN_HI))
+    # Bare feet tucked under knees
+    _flat_ellipse(px, w, h, gx + 3.5, gy + 5.8, 2.6, 1.4, c(P_SKIN_DK))
+    _flat_ellipse(px, w, h, gx + 3.2, gy + 5.4, 2.0, 1.1, c(P_SKIN_HI))
+
+    # Curled cream peasant dress skirt draped over curled hips/thighs
+    _flat_ellipse(px, w, h, gx + 2.2, gy + 1.8, 6.4, 4.6, c(P_DRESS_DK))
+    _flat_ellipse(px, w, h, gx + 1.8, gy + 1.0, 5.6, 3.9, c(P_DRESS_MID))
+    _flat_ellipse(px, w, h, gx + 1.0, gy + 0.0, 4.4, 2.6, c(P_DRESS_HI))
+
+    # Dusty-slate peasant bodice arched across curled back/torso
+    _flat_ellipse(px, w, h, gx - 2.6, gy - 0.5, 4.6, 4.2, c(P_BODICE_DK))
+    _flat_ellipse(px, w, h, gx - 2.8, gy - 1.2, 4.0, 3.4, c(P_BODICE_MID))
+    _flat_ellipse(px, w, h, gx - 3.2, gy - 2.2, 2.8, 2.0, c(P_BODICE_HI))
+
+    # Puffed cream sleeve & pale arm wrapped tightly around tucked knees
+    _flat_ellipse(px, w, h, gx - 1.5, gy + 1.2, 2.6, 2.3, c(P_DRESS_HI))
+    _flat_line(px, w, h, gx - 0.8, gy + 1.8, gx + 4.4, gy + 2.4, 1.35, c(P_SKIN_MID))
+    _flat_line(px, w, h, gx - 0.8, gy + 1.3, gx + 4.0, gy + 1.9, 0.95, c(P_SKIN_HI))
+
+    # Bowed head tucked toward chest (left side) with warm brown hair
+    hx, hy = gx - 6.8, gy - 2.2
+    _flat_ellipse(px, w, h, hx - 0.4, hy - 0.4, 4.6, 4.4, c(P_HAIR_DK))
+    _flat_ellipse(px, w, h, hx - 0.8, hy - 1.2, 3.8, 3.4, c(P_HAIR_MID))
+    _flat_ellipse(px, w, h, hx - 1.4, hy - 2.2, 2.2, 1.5, c(P_HAIR_HI))
+    # Pale face tucked down toward knees
+    _flat_ellipse(px, w, h, hx + 1.6, hy + 1.0, 3.0, 2.9, c(P_SKIN_MID))
+    _flat_ellipse(px, w, h, hx + 1.2, hy + 0.4, 2.3, 2.1, c(P_SKIN_HI))
+    # Hair bangs & trailing brown strand across cheek
+    _flat_ellipse(px, w, h, hx + 0.6, hy - 1.6, 3.4, 1.6, c(P_HAIR_DK))
+    _flat_line(px, w, h, hx - 3.6, hy + 1.0, hx - 5.2, hy + 5.2, 1.3, c(P_HAIR_MID))
+
+    # Delicate closed/shut terrified eye (Lady-style 1px dark line)
+    if tint_slime < 0.45:
+        _put(px, w, h, hx + 2.2, hy + 0.8, (36, 24, 22, alpha))
+        _put(px, w, h, hx + 3.0, hy + 0.8, (36, 24, 22, alpha))
+
+
+# ---------------------------------------------------------------------------
+# 1. Little Girl Vessel Sprite Sheet (44x52 base * 3 -> 132x156)
+#    Clean lady_forge.py style: stagger_walk, collapse, curled_legs, curled_torso, curled_head
 # ---------------------------------------------------------------------------
 
 def draw_girl_frame(state, f, total_frames):
-    w, h = 32, 36
+    w, h = 44, 52
     img = PixelGrid(w, h)
     px = img.load()
-    t = f / float(total_frames)
+    t = f / float(max(1, total_frames))
     phase = t * math.tau
 
-    cx = 16.0
-    bob = 0.0
-    shiver_x = 0.0
-    lean = 0.0
-    stride = 0.0
-    engulf_t = 0.0
+    cx = 22.0
 
-    if state == "run":
-        bob = -abs(math.sin(phase)) * 2.4
-        stride = math.sin(phase) * 3.8
-        lean = 1.2
-    elif state == "tremble":
-        shiver_x = (-1.0 if f % 2 == 0 else 1.0) * 1.15
-        bob = 0.8 + abs(math.sin(phase * 2.0)) * 0.6
-        lean = 0.4
-    elif state == "engulf":
-        engulf_t = t
-        shiver_x = math.sin(phase * 3.0) * (1.2 + engulf_t * 1.4)
-        bob = -math.sin(t * math.pi) * 1.5
+    if state == "stagger_walk":
+        # Slow exhausted staggered limp matching lady_forge clean 3-tone style
+        # Limp cycle: heavy stumble dip on frames 2-3 & 6-7
+        stumble = math.sin(phase)
+        bob = 1.6 if f in (2, 3) else (-0.8 if f in (0, 4) else 0.6)
+        lean = 2.4 + math.sin(phase) * 1.4
+        stride = math.sin(phase) * 3.6
 
-    gx = cx + shiver_x
-    gy = 29.0 + bob
+        # Ground shadow
+        _flat_ellipse(px, w, h, cx, 46.5, 9.0, 2.4, (18, 26, 20, 105))
 
-    # Ground shadow
-    sh_rx = 6.5 + engulf_t * 4.0
-    for y in range(29, 35):
-        for x in range(4, 28):
-            if ((x - cx) / sh_rx) ** 2 + ((y - 31.8) / 2.2) ** 2 <= 1.0:
-                px[x, y] = (14, 24, 18, 110)
+        # Bare feet & slender ankles
+        lx = cx - 2.4 - stride * 0.65
+        rx = cx + 2.4 + stride * 0.65
+        _flat_rect(px, w, h, lx - 1, 39, lx + 1, 45, P_SKIN_DK)
+        _flat_rect(px, w, h, lx - 1, 39, lx, 44, P_SKIN_MID)
+        _flat_rect(px, w, h, lx - 1, 44, lx + 2, 45, P_SKIN_HI)
 
-    # Legs / feet
-    l_leg_x = gx - 2.1 - stride * 0.6
-    r_leg_x = gx + 2.1 + stride * 0.6
-    leg_y = gy + 0.5
-    draw_capsule(px, w, h, gx - 1.6, gy - 4.0, l_leg_x, min(32.0, leg_y + 1.5), 1.4, 1.2, SKIN_RAMP)
-    draw_capsule(px, w, h, gx + 1.6, gy - 4.0, r_leg_x, min(32.0, leg_y + 1.5), 1.4, 1.2, SKIN_RAMP)
+        _flat_rect(px, w, h, rx - 1, 39, rx + 1, 45, P_SKIN_DK)
+        _flat_rect(px, w, h, rx - 1, 39, rx, 44, P_SKIN_MID)
+        _flat_rect(px, w, h, rx - 1, 44, rx + 2, 45, P_SKIN_HI)
 
-    # Tattered medieval linen dress skirt & torso
-    dress_w = 5.4 + engulf_t * 3.0
-    dress_h = 8.4 + engulf_t * 1.8
-    dress_cy = gy - 8.2
-    dress_vein = SLIME_GREEN_RAMP if engulf_t > 0.25 else None
-    fill_ellipse(
-        px, w, h, gx + lean * 0.3, dress_cy + 1.5, dress_w, dress_h * 0.68,
-        DRESS_RAMP, vein_ramp=dress_vein, vein_bias=engulf_t * 0.72,
+        hip_y = int(round(29 + bob))
+        torso_y = int(round(19 + bob))
+        head_y = int(round(12 + bob))
+
+        # Pleated cream linen skirt (Lady-style crisp vertical pleats!)
+        for y in range(hip_y, 41):
+            u = (y - hip_y) / 12.0
+            hw = 4.6 + u * 3.6
+            sw = lean * 0.25
+            for x in range(int(cx - hw + sw), int(cx + hw + sw) + 1):
+                pleat = (x + int(u * 2)) % 3
+                if pleat == 0:
+                    col = P_DRESS_DK
+                elif x < cx + sw:
+                    col = P_DRESS_HI
+                else:
+                    col = P_DRESS_MID
+                _put(px, w, h, x, y, col)
+        # Dusty-slate hem band
+        _flat_rect(px, w, h, cx - 7 + lean * 0.25, 39, cx + 7 + lean * 0.25, 40, P_BODICE_MID)
+
+        # Dusty-slate peasant bodice & cream puffed sleeves
+        tx = cx + lean * 0.55
+        _flat_rect(px, w, h, tx - 4, torso_y, tx + 4, hip_y, P_BODICE_DK)
+        _flat_rect(px, w, h, tx - 4, torso_y, tx + 2, hip_y, P_BODICE_MID)
+        _flat_rect(px, w, h, tx - 3, torso_y + 1, tx, hip_y - 1, P_BODICE_HI)
+        # Cream blouse collar & shoulder puffs
+        _flat_ellipse(px, w, h, tx - 4.4, torso_y + 2.0, 2.5, 2.6, P_DRESS_HI)
+        _flat_ellipse(px, w, h, tx + 4.4, torso_y + 2.0, 2.5, 2.6, P_DRESS_MID)
+
+        # Arms: left arm clutching stomach/ribs, right arm reaching weakly forward for balance
+        _flat_line(px, w, h, tx - 4.2, torso_y + 3.5, tx + 0.4, hip_y - 1.0, 1.3, P_SKIN_MID)
+        _flat_line(px, w, h, tx + 4.2, torso_y + 3.2, tx + 7.2 + stumble * 1.2, torso_y + 7.5, 1.25, P_SKIN_HI)
+
+        # Head + chestnut hair (Lady proportions & crisp 3-tone shading)
+        hx = cx + lean
+        _flat_ellipse(px, w, h, hx - 0.6, head_y, 5.2, 5.2, P_HAIR_DK)
+        _flat_ellipse(px, w, h, hx - 1.2, head_y - 0.8, 4.4, 4.2, P_HAIR_MID)
+        _flat_ellipse(px, w, h, hx - 2.0, head_y - 2.2, 2.4, 1.6, P_HAIR_HI)
+        # Trailing chestnut ponytail/hair behind
+        _flat_line(px, w, h, hx - 4.2, head_y + 1.5, hx - 6.4, head_y + 8.5, 1.7, P_HAIR_DK)
+        _flat_line(px, w, h, hx - 4.4, head_y + 1.5, hx - 6.0, head_y + 7.2, 1.1, P_HAIR_MID)
+        # Face
+        _flat_ellipse(px, w, h, hx + 1.2, head_y + 1.0, 3.6, 3.8, P_SKIN_DK)
+        _flat_ellipse(px, w, h, hx + 1.0, head_y + 0.6, 3.2, 3.3, P_SKIN_MID)
+        _flat_ellipse(px, w, h, hx + 0.6, head_y + 0.0, 2.4, 2.4, P_SKIN_HI)
+        # Hair bangs dipping over brow
+        _flat_ellipse(px, w, h, hx + 0.5, head_y - 2.5, 4.2, 1.9, P_HAIR_DK)
+        _flat_ellipse(px, w, h, hx - 0.2, head_y - 3.0, 3.2, 1.2, P_HAIR_MID)
+
+        img = apply_ink_outline(img, LADY_OUTLINE)
+        px = img.load()
+        # Wide exhausted eyes (Lady dot style)
+        _put(px, w, h, hx + 1.2, head_y + 1.0, LADY_OUTLINE)
+        _put(px, w, h, hx + 3.2, head_y + 1.0, LADY_OUTLINE)
+        _put(px, w, h, hx + 2.2, head_y + 3.0, (132, 74, 72, 255))
+        return img
+
+    elif state == "collapse":
+        # Slow fall to knees -> collapsing curled onto the grass
+        u = f / float(max(1, total_frames - 1))
+        if u < 0.55:
+            # Dropping onto knees & pitching forward
+            k = u / 0.55
+            drop_y = k * 10.0
+            _flat_ellipse(px, w, h, cx, 46.5, 9.5 + k * 2.5, 2.5, (18, 26, 20, 110))
+            hip_y = int(round(30 + drop_y))
+            torso_y = int(round(21 + drop_y * 1.15))
+            head_y = int(round(14 + drop_y * 1.35))
+            lean = 2.0 + k * 4.0
+
+            # Bent legs & knees touching grass
+            _flat_ellipse(px, w, h, cx - 2.5, 44.2, 2.8, 1.8, P_SKIN_MID)
+            _flat_ellipse(px, w, h, cx + 2.5, 44.2, 2.8, 1.8, P_SKIN_HI)
+            # Forward-draping pleated cream skirt pooling over knees (matches stagger_walk pleats)
+            skirt_top = int(round(hip_y - 1))
+            skirt_bot = 44
+            for y in range(skirt_top, skirt_bot + 1):
+                su = (y - skirt_top) / float(max(1, skirt_bot - skirt_top))
+                hw = 4.4 + su * (3.2 + k * 1.4)
+                sw = lean * (0.25 + su * 0.25)
+                for x in range(int(cx - hw + sw), int(cx + hw + sw) + 1):
+                    pleat = (x + int(su * 2)) % 3
+                    col = P_DRESS_DK if pleat == 0 else (P_DRESS_HI if x < cx + sw else P_DRESS_MID)
+                    _put(px, w, h, x, y, col)
+            _flat_rect(px, w, h, cx - 6 + lean * 0.35, 43, cx + 6 + lean * 0.35, 44, P_BODICE_MID)
+            # Bodice pitching forward
+            bx = cx + lean * 0.55
+            _flat_rect(px, w, h, bx - 4, torso_y, bx + 4, hip_y, P_BODICE_DK)
+            _flat_rect(px, w, h, bx - 4, torso_y, bx + 2, hip_y, P_BODICE_MID)
+            _flat_rect(px, w, h, bx - 3, torso_y + 1, bx, hip_y - 1, P_BODICE_HI)
+            _flat_ellipse(px, w, h, bx - 3.8, torso_y + 1.8, 2.2, 2.2, P_DRESS_HI)
+            # Hands reaching down to brace against the grass
+            _flat_line(px, w, h, bx + 2.5, torso_y + 2.8, cx + 6.5 + k * 2.5, 44.2, 1.25, P_SKIN_HI)
+            # Head drooping forward with trailing brown hair
+            hx = cx + lean
+            _flat_ellipse(px, w, h, hx - 0.5, head_y, 5.0, 4.8, P_HAIR_DK)
+            _flat_ellipse(px, w, h, hx - 1.0, head_y - 0.8, 4.0, 3.6, P_HAIR_MID)
+            _flat_line(px, w, h, hx - 3.8, head_y + 1.5, hx - 5.4, head_y + 7.5, 1.4, P_HAIR_DK)
+            _flat_ellipse(px, w, h, hx + 1.4, head_y + 1.2, 3.2, 3.1, P_SKIN_MID)
+            _flat_ellipse(px, w, h, hx + 1.0, head_y + 0.6, 2.4, 2.3, P_SKIN_HI)
+            img = apply_ink_outline(img, LADY_OUTLINE)
+            return img
+        else:
+            # Curled fully down on the grass
+            _flat_ellipse(px, w, h, cx, 44.5, 13.5, 3.4, (18, 26, 20, 115))
+            _draw_curled_girl_figure(px, w, h, cx, 39.5, tint_slime=0.0, shiver_x=(-0.5 if f % 2 else 0.5))
+            return apply_ink_outline(img, LADY_OUTLINE)
+
+    # Curled on the grass while slime slowly sticks to: legs -> torso -> head!
+    shiver = (-0.8 if f % 2 == 0 else 0.8) if state != "curled_head" else math.sin(phase) * 0.6
+    _flat_ellipse(px, w, h, cx, 44.8, 14.5 + (3.0 if state == "curled_head" else 0.0), 3.6, (18, 36, 22, 120))
+    _draw_curled_girl_figure(
+        px, w, h, cx, 39.5,
+        tint_slime=0.18 if state == "curled_head" else 0.0,
+        shiver_x=shiver,
     )
-    fill_ellipse(
-        px, w, h, gx + lean * 0.6, dress_cy - 3.2, 3.8 + engulf_t * 2.0, 4.4,
-        DRESS_RAMP, vein_ramp=CRIMSON_FLESH_RAMP if engulf_t > 0.45 else None,
-        vein_bias=max(0.0, (engulf_t - 0.3) * 0.8),
-    )
 
-    # Arms
-    if state == "run":
-        draw_capsule(px, w, h, gx - 3.2, dress_cy - 4.5, gx - 5.5 + stride * 0.5, dress_cy - 0.5, 1.3, 1.1, SKIN_RAMP)
-        draw_capsule(px, w, h, gx + 3.2, dress_cy - 4.5, gx + 5.8 - stride * 0.5, dress_cy - 1.2, 1.3, 1.1, SKIN_RAMP)
-    elif state == "tremble":
-        # Clutching chest / shivering hands
-        draw_capsule(px, w, h, gx - 3.4, dress_cy - 4.2, gx - 1.2, dress_cy - 1.6, 1.3, 1.1, SKIN_RAMP)
-        draw_capsule(px, w, h, gx + 3.4, dress_cy - 4.2, gx + 1.2, dress_cy - 1.6, 1.3, 1.1, SKIN_RAMP)
-    else:
-        # Flailing as slimes surge into her sleeves & mouth
-        flail = math.sin(phase * 2.0) * 2.5
-        arm_ramp = FUSED_ARM_GREEN_RED if engulf_t > 0.55 else SKIN_RAMP
-        draw_capsule(px, w, h, gx - 3.6, dress_cy - 4.2, gx - 7.5 - engulf_t * 3.0, dress_cy - 6.0 + flail, 1.5, 1.3, arm_ramp)
-        draw_capsule(px, w, h, gx + 3.6, dress_cy - 4.2, gx + 7.5 + engulf_t * 3.0, dress_cy - 5.5 - flail, 1.5, 1.3, arm_ramp)
+    pulse = math.sin(phase) * 0.65
+    if state == "curled_legs":
+        # Glossy green slime slowly clinging & spreading over her tucked legs & feet (right side)
+        _draw_glossy_slime_blob(px, w, h, cx + 8.5, 42.0, 5.4 + t * 2.2, 4.2 + t * 1.4)
+        _draw_glossy_slime_blob(px, w, h, cx + 4.8, 44.2, 4.4 + t * 1.6, 2.8 + pulse * 0.4)
+        # Sticky tendrils creeping onto shins
+        _draw_glossy_slime_blob(px, w, h, cx + 5.8, 39.2, 2.4 + t * 1.5, 2.2 + t * 0.9)
 
-    # Head + dark braided hair
-    head_x = gx + lean
-    head_y = dress_cy - 9.8 + (1.0 if state == "tremble" else 0.0)
-    fill_ellipse(px, w, h, head_x, head_y - 0.4, 4.9, 5.2, HAIR_RAMP)
-    # Trailing braid
-    draw_capsule(px, w, h, head_x - 3.6, head_y + 1.2, head_x - 5.4 - lean * 0.7, head_y + 6.4, 1.7, 1.1, HAIR_RAMP)
-    # Face
-    fill_ellipse(
-        px, w, h, head_x + 0.4, head_y + 0.5, 3.8, 3.9, SKIN_RAMP,
-        vein_ramp=SLIME_GREEN_RAMP if engulf_t > 0.5 else None,
-        vein_bias=max(0.0, (engulf_t - 0.45) * 0.9),
-    )
-    # Hair bangs
-    fill_ellipse(px, w, h, head_x, head_y - 2.6, 4.5, 2.2, HAIR_RAMP)
+    elif state == "curled_torso":
+        # Slime covers legs AND slowly creeps across her curled hips, dress, back, and clutched arms
+        _draw_glossy_slime_blob(px, w, h, cx + 8.2, 41.8, 7.2, 5.4)
+        _draw_glossy_slime_blob(px, w, h, cx + 2.4, 41.4, 6.2 + t * 2.4, 5.2 + t * 1.8)
+        _draw_glossy_slime_blob(px, w, h, cx - 1.2, 38.6, 4.0 + t * 2.8, 3.8 + t * 2.0)
+        # Dripping ooze skirt around the grass
+        _draw_glossy_slime_blob(px, w, h, cx + 3.5, 45.0, 9.5, 2.4 + pulse * 0.3)
 
-    # Engulfing slime-crimson globs forcing into eyes, mouth, torso, limbs
-    if state == "engulf":
-        for i in range(6):
-            ang = (i / 6.0) * math.tau + engulf_t * 2.2
-            dist = max(0.0, (1.0 - engulf_t) * 10.5)
-            bx = gx + math.cos(ang) * dist
-            by = (dress_cy - 2.0) + math.sin(ang) * (dist * 0.75)
-            br = 2.4 + engulf_t * 2.4
-            ramp = SLIME_GREEN_RAMP if i % 2 == 0 else CRIMSON_FLESH_RAMP
-            fill_ellipse(px, w, h, bx, by, br, br * 0.85, ramp)
+    elif state == "curled_head":
+        # Slime creeps slowly over shoulders, neck, hair, and head, swelling into the melted slime mound!
+        prog = f / float(max(1, total_frames - 1))
+        # Outer swelling translucent green mound framing the curled girl
+        _draw_glossy_slime_blob(px, w, h, cx + 6.5, 41.0, 8.2, 6.6)
+        _draw_glossy_slime_blob(px, w, h, cx + 0.5, 39.6, 9.4 + prog * 2.5, 7.2 + prog * 2.8)
+        _draw_glossy_slime_blob(px, w, h, cx - 5.5, 39.0 - prog * 1.2, 5.0 + prog * 4.4, 4.8 + prog * 4.0)
+        # Re-draw her faint curled silhouette THROUGH the translucent green slime!
+        _draw_curled_girl_figure(px, w, h, cx, 39.5, tint_slime=0.35 + prog * 0.22, shiver_x=shiver * 0.4)
+        # Translucent specular jelly highlight arc across top of the forming slime pile
+        _flat_ellipse(px, w, h, cx - 3.5, 32.5 - prog * 1.5, 3.8, 1.5, SL_SPEC)
+        _flat_ellipse(px, w, h, cx + 4.5, 34.5, 2.4, 1.1, SL_LIT)
 
-    img = apply_ink_outline(img)
-    px = img.load()
-
-    # Terrified eyes & gasping mouth (drawn after outline for razor clarity)
-    ex1, ex2 = int(round(head_x - 0.8)), int(round(head_x + 2.2))
-    ey = int(round(head_y + 0.3))
-    for ex in (ex1, ex2):
-        if 1 <= ex < w - 1 and 1 <= ey < h - 1:
-            if state == "engulf" and engulf_t > 0.55:
-                px[ex, ey] = (232, 250, 146, 255)
-                px[ex, ey + 1] = (182, 46, 48, 255)
-            else:
-                px[ex, ey] = (250, 248, 240, 255)
-                px[ex, ey + 1] = (18, 12, 18, 255)
-    # Mouth (open gasp / slime pouring in)
-    mx, my = int(round(head_x + 0.8)), int(round(head_y + 2.6))
-    if 1 <= mx < w - 1 and 1 <= my < h - 1:
-        if state == "engulf" and engulf_t > 0.25:
-            px[mx, my] = (92, 206, 84, 255)
-            px[mx, my + 1] = (166, 42, 48, 255)
-        elif state == "tremble":
-            px[mx, my] = (46, 18, 24, 255)
-
-    return img
+    return apply_ink_outline(img, LADY_OUTLINE)
 
 
 # ---------------------------------------------------------------------------
-# 2. THE MERGED Elite Sprite Sheet (48x52 base -> 144x156 at 3x)
+# 2. THE MERGED Elite Sprite Sheet (56x52 base * 3 -> 168x156)
+#    Green Melted Slime Monster with the Girl Curling Up INSIDE the Slime Pile!
 # ---------------------------------------------------------------------------
 
 def draw_merged_frame(state, f, total_frames):
-    w, h = 48, 52
+    w, h = 56, 52
     img = PixelGrid(w, h)
     px = img.load()
-    t = f / float(total_frames)
+    t = f / float(max(1, total_frames))
     phase = t * math.tau
 
-    cx = 24.0
-    base_y = 44.0
-    bob = 0.0
-    hunch = 0.0
-    arm_spread = 0.0
-    arm_reach = 0.0
+    cx = 28.0
+    base_y = 43.0
+    rx = 18.5
+    ry = 14.5
+    girl_bob = math.sin(phase) * 1.0
     alpha = 255
-    body_ramp = SLIME_GREEN_RAMP
-    vein_ramp = CRIMSON_FLESH_RAMP
-    dress_ramp = DRESS_RAMP
-    skin_ramp = SKIN_RAMP
-    eye_col = (248, 242, 166, 255)
+    is_hit_flash = False
+    red_vein_amt = 0.14
+    arm_reach = 0.0
+    claw_raise = 0.0
 
     if state == "idle":
-        bob = math.sin(phase) * 1.4
-        hunch = math.sin(phase) * 0.8
+        squash = math.sin(phase) * 0.07
+        rx *= 1.0 + squash
+        ry *= 1.0 - squash * 0.85
     elif state == "stalk":
-        bob = -abs(math.sin(phase)) * 2.5
-        hunch = 2.0 + math.sin(phase) * 1.2
-        arm_spread = math.sin(phase) * 2.8
+        # Heavy creeping melted ooze surge forward
+        surge = math.sin(phase)
+        rx *= 1.0 + surge * 0.14
+        ry *= 1.0 - surge * 0.10
+        cx += surge * 2.0
+        girl_bob = -abs(surge) * 1.4
     elif state == "telegraph_light":
-        # Coiling right arm forward with glowing crimson-green fury
-        bob = -1.5 + math.sin(phase * 2.0) * 1.0
-        hunch = 3.2
-        arm_reach = t * 8.5
-        eye_col = (255, 118, 92, 255)
+        # Slime pile tenses as a green-reddish claw lash erupts upward toward camera
+        rx *= 0.94
+        ry *= 1.10
+        claw_raise = t
+        red_vein_amt = 0.24 + t * 0.14
     elif state == "telegraph_heavy":
-        # Convulsing wide, stretching BOTH long green-reddish arms outward toward the viewer!
-        bob = -2.2 + (-1.0 if f % 2 == 0 else 1.0) * 1.1
-        hunch = -1.2
-        arm_spread = 5.5 + t * 8.0
-        arm_reach = t * 5.0
-        eye_col = (214, 255, 128, 255)
+        # Slime pile boils wide as TWO long green-reddish arms rip outward from both sides!
+        rx *= 1.08 + math.sin(phase * 2.0) * 0.05
+        ry *= 1.04
+        arm_reach = 0.35 + t * 0.65
+        red_vein_amt = 0.28 + t * 0.18
+        girl_bob = (-1.0 if f % 2 == 0 else 1.0) * 1.2
     elif state == "hit":
-        hunch = -3.0 * math.sin(t * math.pi)
-        bob = 1.2 * math.sin(t * math.pi)
-        if f in (0, 1):
-            body_ramp = HIT_RAMP
-            vein_ramp = HIT_RAMP
-            dress_ramp = HIT_RAMP
-            skin_ramp = HIT_RAMP
+        imp = math.sin(t * math.pi)
+        rx *= 1.0 + imp * 0.22
+        ry *= 1.0 - imp * 0.20
+        is_hit_flash = f in (0, 1)
     elif state == "stagger":
-        # Kneeling / hunched open and vulnerable
-        bob = 4.6 + math.sin(phase * 2.0) * 0.9
-        hunch = 3.4
-        arm_spread = -2.0
-        eye_col = (180, 152, 118, 255)
+        # Melted pile sags wide and flattened, exposing the curled girl clearly inside
+        rx *= 1.18
+        ry *= 0.78
+        girl_bob = 2.6 + math.sin(phase * 2.0) * 0.6
+        red_vein_amt = 0.08
     elif state == "death":
-        bob = t * 11.0
-        arm_spread = t * 6.0
-        alpha = int(255 * max(0.0, 1.0 - max(0.0, (t - 0.35) / 0.65)))
+        rx *= 1.0 + t * 0.42
+        ry *= max(0.22, 1.0 - t * 0.78)
+        girl_bob = t * 5.0
+        alpha = int(255 * max(0.0, 1.0 - max(0.0, (t - 0.38) / 0.62)))
 
-    cy = base_y + bob
-
-    # Ground dark slime-blood puddle shadow
+    # 1. Ground melted ooze puddle shadow
     if alpha > 35:
-        sh_rx = 14.0 + (t * 6.0 if state == "death" else math.sin(phase) * 1.2)
         for y in range(41, 50):
-            for x in range(4, 44):
-                d2 = ((x - cx) / sh_rx) ** 2 + ((y - 45.8) / 3.4) ** 2
+            for x in range(3, w - 3):
+                d2 = ((x - cx) / (rx + 4.0)) ** 2 + ((y - 45.2) / 3.8) ** 2
                 if d2 <= 1.0:
-                    col = (24, 48, 30) if ((x + y) % 3 != 0) else (64, 20, 26)
-                    px[x, y] = (*col, int(135 * (alpha / 255.0)))
+                    px[x, y] = (18, 46, 28, int(125 * (alpha / 255.0)))
 
-    # Crooked legs / trailing slime tendrils
-    stride = math.sin(phase) * 3.5 if state == "stalk" else 0.0
-    draw_capsule(px, w, h, cx - 4.2, cy - 11.0, cx - 5.2 - stride, min(46.0, cy + 0.8), 2.6, 1.9, body_ramp, vein_ramp, alpha=alpha)
-    draw_capsule(px, w, h, cx + 4.2, cy - 11.0, cx + 5.2 + stride, min(46.0, cy + 0.8), 2.6, 1.9, body_ramp, vein_ramp, alpha=alpha)
+    # 2. Melted green slime monster main mound (flat oozing bottom + lumpy melted top dome)
+    dome_cy = base_y - ry * 0.58
+    sl_pal = HIT_RAMP if is_hit_flash else [SL_DEEP, SL_SHAD, SL_BASE, SL_LIT, SL_SPEC]
+    for y in range(4, h - 2):
+        for x in range(2, w - 2):
+            # Organic melting wavy contour around the mound
+            melt_wave = math.sin(x * 0.38 + phase) * 1.1 + math.cos(x * 0.21 - phase * 0.5) * 0.8
+            dx = (x - cx) / max(1.0, rx + (2.5 if y > base_y - 6 else 0.0))
+            dy = (y - dome_cy) / max(1.0, ry)
+            if dy > 0:
+                dy *= 1.55  # heavy melted flat-spreading base
+            # Slightly melted drooping skirt puddles at bottom
+            skirt_boost = 0.0
+            if 0.15 < dy < 1.18:
+                skirt_boost = max(0.0, math.sin(x * 0.52 + phase) * 0.14)
+            d2 = dx * dx + (dy - melt_wave * 0.04) ** 2 - skirt_boost
+            if d2 <= 1.0:
+                nz = math.sqrt(max(0.0, 1.0 - max(0.0, d2)))
+                diff = max(0.0, -dx * 0.48 - dy * 0.64 + nz * 0.58)
+                rim = ((1.0 - nz) ** 2.4) * 0.25
+                lum = 0.15 + diff * 0.76 + rim
+                use_pal = sl_pal
+                if not is_hit_flash and red_vein_amt > 0.0 and dy > -0.15:
+                    vn = value_noise(x * 0.22 + phase * 0.15, y * 0.22)
+                    if vn < red_vein_amt * (0.45 + 0.55 * max(0.0, dy)):
+                        use_pal = CRIMSON_FLESH_RAMP
+                col = pick_dither(use_pal, lum, x, y, strength=0.14)
+                px[x, y] = (col[0], col[1], col[2], alpha)
 
-    # Bloated slime-pulsing lower dress & vessel torso
-    torso_y = cy - 17.5
-    fill_ellipse(
-        px, w, h, cx + hunch * 0.25, torso_y + 4.5, 9.6, 9.2,
-        dress_ramp, alpha=alpha, vein_ramp=body_ramp, vein_bias=0.52,
-    )
-    # Swollen bursting green-crimson slime core inside her chest/belly
-    fill_ellipse(
-        px, w, h, cx + hunch * 0.4, torso_y - 1.5, 8.8, 8.4,
-        body_ramp, alpha=alpha, vein_ramp=vein_ramp, vein_bias=0.45,
-    )
-    # Torn linen shreds clinging across shoulders
-    fill_ellipse(
-        px, w, h, cx + hunch * 0.45, torso_y - 6.8, 7.2, 3.6,
-        dress_ramp, alpha=alpha, vein_ramp=vein_ramp, vein_bias=0.35,
-    )
+    # Extra melted dripping lobes oozing around the base
+    for lx_off, ly_off, lrx, lry in (
+        (-rx * 0.78, 1.0, 5.2, 3.0),
+        (rx * 0.78, 1.2, 5.4, 3.1),
+        (-rx * 0.36, 2.2, 4.6, 2.4),
+        (rx * 0.32, 2.4, 4.8, 2.5),
+    ):
+        if not is_hit_flash:
+            _draw_glossy_slime_blob(px, w, h, cx + lx_off, base_y + ly_off - 2.0, lrx, lry, alpha=alpha, red_vein=red_vein_amt * 0.6)
 
-    # Elongated monstrous green-reddish arms!
-    l_shoulder = (cx - 7.5, torso_y - 5.2)
-    r_shoulder = (cx + 7.5, torso_y - 5.2)
-    if state == "telegraph_heavy":
-        l_elbow = (l_shoulder[0] - 6.0 - arm_spread * 0.45, l_shoulder[1] - 3.0)
-        l_hand = (max(3.0, l_shoulder[0] - 12.0 - arm_spread * 0.7), l_shoulder[1] + 5.0 - arm_reach * 0.6)
-        r_elbow = (r_shoulder[0] + 6.0 + arm_spread * 0.45, r_shoulder[1] - 3.0)
-        r_hand = (min(w - 4.0, r_shoulder[0] + 12.0 + arm_spread * 0.7), r_shoulder[1] + 5.0 - arm_reach * 0.6)
-    elif state == "telegraph_light":
-        l_elbow = (l_shoulder[0] - 4.5, l_shoulder[1] + 5.5)
-        l_hand = (l_shoulder[0] - 7.5, l_shoulder[1] + 13.0)
-        # Right claw cocked high & swollen forward toward camera
-        r_elbow = (r_shoulder[0] + 6.5, r_shoulder[1] - 4.5)
-        r_hand = (min(w - 4.0, r_shoulder[0] + 9.5 + arm_reach * 0.4), r_shoulder[1] - 9.0 + arm_reach * 0.3)
-    else:
-        sway = math.sin(phase) * 2.2
-        l_elbow = (l_shoulder[0] - 5.5 - arm_spread * 0.3, l_shoulder[1] + 6.0 + sway)
-        l_hand = (max(4.0, l_shoulder[0] - 8.5 - arm_spread * 0.45), min(46.0, l_shoulder[1] + 16.5 + sway))
-        r_elbow = (r_shoulder[0] + 5.5 + arm_spread * 0.3, r_shoulder[1] + 6.0 - sway)
-        r_hand = (min(w - 5.0, r_shoulder[0] + 8.5 + arm_spread * 0.45), min(46.0, r_shoulder[1] + 16.5 - sway))
+    # 3. THE GIRL CURLING UP INSIDE THE TRANSLUCENT GREEN SLIME PILE!
+    if alpha > 50 and not is_hit_flash:
+        girl_cy = dome_cy + 2.8 + girl_bob
+        # Darker translucent cavity halo inside the slime so her curled silhouette pops immediately!
+        _flat_ellipse(px, w, h, cx - 0.5, girl_cy + 0.5, 11.2, 7.6, (28, 86, 48, alpha))
+        _draw_curled_girl_figure(
+            px, w, h, cx + 0.5, girl_cy + 1.0,
+            tint_slime=0.30 if state != "stagger" else 0.18,
+            shiver_x=0.0,
+            alpha=alpha,
+        )
+        # Translucent glossy green jelly membrane glaze & specular sheen OVER the curled girl!
+        for y in range(int(dome_cy - ry), int(base_y + 2)):
+            for x in range(int(cx - 12), int(cx + 13)):
+                if 0 <= x < w and 0 <= y < h and px[x, y][3] > 0:
+                    # Subtle diagonal glossy refraction bands across the slime dome surface
+                    if ((x + y) % 5 == 0 and y < dome_cy + 2) or (y > base_y - 5 and (x + y) % 3 == 0):
+                        px[x, y] = _blend(px[x, y], SL_LIT, 0.28)
+        # Crisp glossy jelly highlights & tiny rising slime bubbles
+        _flat_ellipse(px, w, h, cx - 7.5, dome_cy - ry * 0.48, 3.6, 1.5, (SL_SPEC[0], SL_SPEC[1], SL_SPEC[2], alpha))
+        _flat_ellipse(px, w, h, cx - 10.5, dome_cy - ry * 0.20, 1.5, 1.1, (SL_SPEC[0], SL_SPEC[1], SL_SPEC[2], alpha))
+        for bi in range(3):
+            bp = (t + bi * 0.33) % 1.0
+            bx = int(cx + (-9 + bi * 9))
+            by = int(base_y - 4 - bp * (ry * 1.1))
+            if 2 <= bx < w - 2 and 2 <= by < h - 2:
+                px[bx, by] = (SL_SPEC[0], SL_SPEC[1], SL_SPEC[2], alpha)
 
-    for sh, el, ha, r_tip in ((l_shoulder, l_elbow, l_hand, 2.8), (r_shoulder, r_elbow, r_hand, 3.2 if state == "telegraph_light" else 2.8)):
-        draw_capsule(px, w, h, sh[0], sh[1], el[0], el[1], 3.0, 2.5, body_ramp, vein_ramp, vein_thresh=0.46, alpha=alpha)
-        draw_capsule(px, w, h, el[0], el[1], ha[0], ha[1], 2.5, r_tip, vein_ramp, body_ramp, vein_thresh=0.48, alpha=alpha)
-        # Three splayed claws at fingertips
+    # 4. Erupting green-reddish tendrils/arms during Light & Heavy fourth-wall telegraphs!
+    if state == "telegraph_light" and alpha > 50:
+        # One elongated green-reddish claw whipping upward from the right flank of the slime pile
+        sx, sy = cx + 11.0, dome_cy - 1.0
+        ex, ey = min(w - 4.0, cx + 17.0 + claw_raise * 6.0), max(5.0, dome_cy - 10.0 - claw_raise * 6.0)
+        draw_capsule(px, w, h, sx, sy, ex, ey, 3.4, 2.2, SLIME_GREEN_RAMP, CRIMSON_FLESH_RAMP, vein_thresh=0.52, alpha=alpha)
         for ci in (-1, 0, 1):
-            ang = math.atan2(ha[1] - el[1], ha[0] - el[0]) + ci * 0.48
-            tx = ha[0] + math.cos(ang) * (4.2 if state.startswith("telegraph") else 3.0)
-            ty = ha[1] + math.sin(ang) * (4.2 if state.startswith("telegraph") else 3.0)
-            draw_capsule(px, w, h, ha[0], ha[1], tx, ty, 1.1, 0.6, vein_ramp, body_ramp, alpha=alpha)
+            ang = -0.8 + ci * 0.45
+            draw_capsule(px, w, h, ex, ey, ex + math.cos(ang) * 4.5, ey + math.sin(ang) * 4.5, 1.2, 0.6, CRIMSON_FLESH_RAMP, SLIME_GREEN_RAMP, alpha=alpha)
 
-    # Tilted vessel head with matted hair, half-consumed pale face, and slime-red crown bulges
-    head_x = cx + hunch * 0.9
-    head_y = torso_y - 13.8 + (2.5 if state == "stagger" else 0.0)
-    fill_ellipse(px, w, h, head_x, head_y - 0.8, 6.4, 6.8, HAIR_RAMP, alpha=alpha)
-    # Slime sacs bursting out from the side of the head/neck
-    fill_ellipse(px, w, h, head_x - 5.0, head_y - 2.2, 3.4, 3.0, body_ramp, alpha=alpha, vein_ramp=vein_ramp, vein_bias=0.35)
-    fill_ellipse(px, w, h, head_x + 4.8, head_y + 1.4, 3.0, 2.8, vein_ramp, alpha=alpha, vein_ramp=body_ramp, vein_bias=0.35)
-    # Pale vessel face
-    fill_ellipse(px, w, h, head_x + 0.5, head_y + 0.8, 4.7, 4.8, skin_ramp, alpha=alpha, vein_ramp=body_ramp, vein_bias=0.36)
-    # Hanging hair strands
-    fill_ellipse(px, w, h, head_x - 0.3, head_y - 3.6, 5.8, 2.7, HAIR_RAMP, alpha=alpha)
-    draw_capsule(px, w, h, head_x - 5.2, head_y + 1.0, head_x - 6.8, head_y + 9.2, 2.0, 1.2, HAIR_RAMP, alpha=alpha)
-    draw_capsule(px, w, h, head_x + 5.2, head_y + 1.0, head_x + 6.4, head_y + 8.4, 1.8, 1.1, HAIR_RAMP, alpha=alpha)
+    elif state == "telegraph_heavy" and alpha > 50:
+        # TWO thick green-reddish arms tearing upward & outward from both flanks (strictly inside frame bounds)
+        for side in (-1.0, 1.0):
+            sx = cx + side * 11.0
+            sy = dome_cy + 0.5
+            mx = cx + side * (15.0 + arm_reach * 2.6)
+            my = dome_cy - 5.5 - arm_reach * 3.2
+            ex = max(6.5, min(w - 7.5, cx + side * (17.5 + arm_reach * 3.0)))
+            ey = max(8.0, dome_cy - 9.5 - arm_reach * 5.2)
+            draw_capsule(px, w, h, sx, sy, mx, my, 3.6, 2.8, SLIME_GREEN_RAMP, CRIMSON_FLESH_RAMP, vein_thresh=0.50, alpha=alpha)
+            draw_capsule(px, w, h, mx, my, ex, ey, 2.8, 2.1, CRIMSON_FLESH_RAMP, SLIME_GREEN_RAMP, vein_thresh=0.46, alpha=alpha)
+            for ci in (-1, 0, 1):
+                base_ang = (-0.65 if side > 0 else math.pi + 0.65)
+                ang = base_ang + ci * 0.44
+                draw_capsule(px, w, h, ex, ey, ex + math.cos(ang) * 3.4, ey + math.sin(ang) * 3.4, 1.05, 0.55, HIT_RAMP, CRIMSON_FLESH_RAMP, alpha=alpha)
 
-    # Dripping slime-blood globules
-    if alpha > 50 and state != "death":
-        for i in range(3):
-            drip_p = (t + i * 0.33) % 1.0
-            dx = int(cx + (-6 + i * 6))
-            dy = int(torso_y + 4 + drip_p * 12)
+    # 5. Death droplets splashing outward
+    if state == "death" and f >= 2 and alpha > 25:
+        for i in range(6):
+            ang = (i / 6.0) * math.tau + 0.35
+            dist = rx * (0.7 + t * 0.45)
+            dx = int(cx + math.cos(ang) * dist)
+            dy = int(base_y - 4 + math.sin(ang) * (dist * 0.32) - (1.0 - t) * 5)
             if 2 <= dx < w - 2 and 2 <= dy < h - 2:
-                dcol = SLIME_GREEN_RAMP[3] if i % 2 == 0 else CRIMSON_FLESH_RAMP[3]
-                px[dx, dy] = (dcol[0], dcol[1], dcol[2], alpha)
+                _flat_ellipse(px, w, h, dx, dy, 1.4, 1.4, (SL_LIT[0], SL_LIT[1], SL_LIT[2], alpha))
 
     if alpha > 35:
-        img = apply_ink_outline(img)
-        px = img.load()
-
-    # Glowing hollow eyes & split slime-bleeding jaw
-    if alpha > 60:
-        for ox in (-1.6, 2.2):
-            ex = int(round(head_x + ox))
-            ey = int(round(head_y + 0.8))
-            if 2 <= ex < w - 2 and 2 <= ey < h - 2:
-                px[ex - 1, ey] = (18, 10, 16, alpha)
-                px[ex + 1, ey] = (18, 10, 16, alpha)
-                px[ex, ey - 1] = (18, 10, 16, alpha)
-                px[ex, ey + 1] = (18, 10, 16, alpha)
-                px[ex, ey] = (eye_col[0], eye_col[1], eye_col[2], alpha)
-        # Wide gaping jaw with emerald-red ooze
-        mx, my = int(round(head_x + 0.4)), int(round(head_y + 3.6))
-        for ox in (-1, 0, 1):
-            if 1 <= mx + ox < w - 1 and 1 <= my + 1 < h - 1:
-                px[mx + ox, my] = (24, 10, 14, alpha)
-                px[mx + ox, my + 1] = (164, 42, 48, alpha) if ox == 0 else (84, 188, 76, alpha)
+        img = apply_ink_outline(img, SLIME_OUTLINE)
 
     return img
 
@@ -833,13 +1039,15 @@ def forge_merged_audio():
 def generate_all():
     os.makedirs(ASSETS_DIR, exist_ok=True)
 
-    # 1. Girl Vessel sheet
+    # 1. Girl Vessel sheet (clean lady_forge style: stagger_walk -> collapse -> slime sticking to legs -> torso -> head)
     girl_states = [
-        ("run", 6, 12, True),
-        ("tremble", 6, 14, True),
-        ("engulf", 8, 9, False),
+        ("stagger_walk", 8, 6, True),
+        ("collapse", 6, 5, False),
+        ("curled_legs", 6, 5, True),
+        ("curled_torso", 6, 5, True),
+        ("curled_head", 6, 4, False),
     ]
-    fw, fh, scale = 32, 36, 3
+    fw, fh, scale = 44, 52, 3
     max_cols = max(c for _, c, _, _ in girl_states)
     sheet = PixelGrid(fw * max_cols, fh * len(girl_states))
     anims = {}
@@ -861,17 +1069,17 @@ def generate_all():
             indent=2,
         )
 
-    # 2. The Merged Elite sheet
+    # 2. The Merged Elite sheet (green melted slime monster with the girl curled inside!)
     merged_states = [
-        ("idle", 6, 8, True),
-        ("stalk", 6, 10, True),
-        ("telegraph_light", 6, 12, False),
-        ("telegraph_heavy", 6, 12, False),
-        ("hit", 4, 20, False),
-        ("stagger", 6, 8, True),
-        ("death", 8, 12, False),
+        ("idle", 6, 6, True),
+        ("stalk", 6, 8, True),
+        ("telegraph_light", 6, 10, False),
+        ("telegraph_heavy", 6, 10, False),
+        ("hit", 4, 18, False),
+        ("stagger", 6, 7, True),
+        ("death", 8, 10, False),
     ]
-    mfw, mfh, mscale = 48, 52, 3
+    mfw, mfh, mscale = 56, 52, 3
     mcols = max(c for _, c, _, _ in merged_states)
     msheet = PixelGrid(mfw * mcols, mfh * len(merged_states))
     manims = {}

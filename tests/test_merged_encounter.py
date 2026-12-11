@@ -64,13 +64,15 @@ class TestMergedEncounter(unittest.TestCase):
         cs = Day3VesselCutscene(headless=True)
         cs.start()
         self.assertTrue(cs.active)
-        self.assertEqual(cs.phase, "RUN_IN")
+        self.assertEqual(cs.phase, "STAGGER_WALK")
 
         seen_phases = {cs.phase}
         spawned = False
         finished = False
-        for _ in range(300):
+        elapsed = 0.0
+        for _ in range(450):
             evt = cs.update(0.05)
+            elapsed += 0.05
             seen_phases.add(cs.phase)
             if evt == "SPAWN_MERGED":
                 spawned = True
@@ -80,7 +82,8 @@ class TestMergedEncounter(unittest.TestCase):
 
         self.assertTrue(spawned, "Cutscene should emit SPAWN_MERGED on EMERGE")
         self.assertTrue(finished, "Cutscene should emit DONE after EMERGE")
-        for expected in ("RUN_IN", "TREMBLE", "SWARM_ENGULF", "EMERGE", "DONE"):
+        self.assertGreaterEqual(elapsed, 12.0, "Cinematic cutscene should play slowly")
+        for expected in ("STAGGER_WALK", "COLLAPSE", "STICK_LEGS", "STICK_TORSO", "STICK_HEAD", "EMERGE", "DONE"):
             self.assertIn(expected, seen_phases)
         self.assertTrue(all(sl["absorbed"] for sl in cs.swarm_slimes))
 
@@ -210,7 +213,8 @@ class TestMergedEncounter(unittest.TestCase):
 
         ctrl = Day3EncounterController(headless=False)
         ctrl.cutscene.start()
-        ctrl.cutscene.phase = "SWARM_ENGULF"
+        ctrl.cutscene.phase = "STICK_TORSO"
+        ctrl.cutscene._set_anim("curled_torso")
         ctrl.draw_world_layer(surface)
         ctrl.draw_fourth_wall_overlay(surface)
 

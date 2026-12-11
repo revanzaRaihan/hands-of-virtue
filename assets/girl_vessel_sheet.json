@@ -1,24 +1,36 @@
 {
   "image": "girl_vessel_sheet.png",
-  "frame_width": 96,
-  "frame_height": 108,
+  "frame_width": 132,
+  "frame_height": 156,
   "animations": {
-    "run": {
+    "stagger_walk": {
       "row": 0,
-      "frames": 6,
-      "fps": 12,
+      "frames": 8,
+      "fps": 6,
       "loop": true
     },
-    "tremble": {
+    "collapse": {
       "row": 1,
       "frames": 6,
-      "fps": 14,
+      "fps": 5,
+      "loop": false
+    },
+    "curled_legs": {
+      "row": 2,
+      "frames": 6,
+      "fps": 5,
       "loop": true
     },
-    "engulf": {
-      "row": 2,
-      "frames": 8,
-      "fps": 9,
+    "curled_torso": {
+      "row": 3,
+      "frames": 6,
+      "fps": 5,
+      "loop": true
+    },
+    "curled_head": {
+      "row": 4,
+      "frames": 6,
+      "fps": 4,
       "loop": false
     }
   }
