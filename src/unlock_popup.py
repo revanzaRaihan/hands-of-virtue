@@ -13,6 +13,7 @@ from audio import audio
 from fonts import get_font
 from hand import compute_parallel_flurry_pose, compute_punch_envelope
 from settings import ASSETS_DIR, GOLD_COLOR, HEIGHT, TEXT_COLOR, WIDTH
+from ui_theme import draw_ui_button, draw_ui_panel
 
 # Choreographed 1-hand -> 2-parallel-hands showcase timeline (seconds)
 STAGE_SINGLE_END = 0.72
@@ -311,19 +312,11 @@ class UnlockHighlightPopup:
         dim.fill((8, 6, 10, int(round(205 * eased_in))))
         screen.blit(dim, (0, 0))
 
-        # Main modal panel with crisp RPG triple-bevel frame
+        # Main modal panel with unified dark-fantasy pixel frame
         px, py, pw, ph = self.panel_rect
         y_slide = int(round((1.0 - eased_in) * 28.0))
         rect = pygame.Rect(px, py + y_slide, pw, ph)
-
-        pygame.draw.rect(screen, (6, 4, 8), rect.inflate(8, 8), border_radius=10)
-        panel = pygame.Surface((rect.w, rect.h), pygame.SRCALPHA)
-        pygame.draw.rect(panel, (24, 17, 19, 246), (0, 0, rect.w, rect.h), border_radius=8)
-        # Subtle warm top bevel highlight
-        pygame.draw.line(panel, (124, 92, 56, 150), (10, 3), (rect.w - 11, 3), 2)
-        screen.blit(panel, rect.topleft)
-        pygame.draw.rect(screen, (214, 172, 88), rect, width=2, border_radius=8)
-        pygame.draw.rect(screen, (94, 68, 42), rect.inflate(-8, -8), width=1, border_radius=6)
+        draw_ui_panel(screen, rect, rim=(196, 162, 100), show_rivets=True)
 
         # Header
         tag = self.tag_font.render("NEW TECHNIQUE AWAKENED", True, (222, 192, 134))
@@ -350,31 +343,15 @@ class UnlockHighlightPopup:
         # Dismiss button
         btn = pygame.Rect(self.btn_rect.x, self.btn_rect.y + y_slide, self.btn_rect.w, self.btn_rect.h)
         ready = self.can_dismiss()
-        pygame.draw.rect(screen, (10, 8, 10), btn.inflate(4, 4), border_radius=6)
-        bsurf = pygame.Surface((btn.w, btn.h), pygame.SRCALPHA)
-        if not ready:
-            bg = (46, 36, 32, 190)
-            border = (118, 96, 68)
-            txt_col = (164, 148, 126)
-        elif self.btn_hovered:
-            bg = (64, 118, 66, 245)
-            border = (255, 236, 138)
-            txt_col = (255, 250, 224)
-        else:
-            bg = (42, 86, 48, 236)
-            border = (182, 226, 126)
-            txt_col = (238, 250, 224)
-        pygame.draw.rect(bsurf, bg, (0, 0, btn.w, btn.h), border_radius=5)
-        screen.blit(bsurf, btn.topleft)
-        pygame.draw.rect(screen, border, btn, width=2, border_radius=5)
-
-        b_str = "GOT IT!  [SPACE]"
-        b_shad = self.btn_font.render(b_str, True, (10, 12, 10))
-        b_txt = self.btn_font.render(b_str, True, txt_col)
-        bx = btn.centerx - b_txt.get_width() // 2
-        by = btn.centery - b_txt.get_height() // 2 + 1
-        screen.blit(b_shad, (bx + 1, by + 1))
-        screen.blit(b_txt, (bx, by))
+        draw_ui_button(
+            screen,
+            btn,
+            label="GOT IT!  [SPACE]",
+            font=self.btn_font,
+            variant="primary",
+            hovered=(ready and self.btn_hovered),
+            disabled=(not ready),
+        )
 
     def _draw_dual_hands_stage(self, screen, stage_rect):
         stage = compute_dual_unlock_stage(self.elapsed)
@@ -383,7 +360,7 @@ class UnlockHighlightPopup:
         cy = stage_rect.h // 2 + 12
 
         # Dark stage interior
-        pygame.draw.rect(surf, (15, 11, 15, 245), (0, 0, stage_rect.w, stage_rect.h), border_radius=6)
+        pygame.draw.rect(surf, (15, 11, 15, 245), (0, 0, stage_rect.w, stage_rect.h))
 
         # Rotating golden sunburst rays behind the fists
         ray_count = 10
@@ -471,15 +448,14 @@ class UnlockHighlightPopup:
         bw = b_surf.get_width() + 20
         bh = 22
         brect = pygame.Rect(cx - bw // 2, 10, bw, bh)
-        pygame.draw.rect(surf, (24, 18, 20, 215), brect, border_radius=4)
+        pygame.draw.rect(surf, (18, 14, 17, 224), brect)
         pygame.draw.rect(
             surf,
-            (218, 176, 86, 210) if stage["phase"] in ("SPLIT", "FLURRY") else (126, 102, 74, 190),
+            (218, 176, 86, 220) if stage["phase"] in ("SPLIT", "FLURRY") else (142, 128, 112, 200),
             brect,
             width=1,
-            border_radius=4,
         )
         surf.blit(b_surf, (brect.centerx - b_surf.get_width() // 2, brect.centery - b_surf.get_height() // 2 + 1))
 
         screen.blit(surf, stage_rect.topleft)
-        pygame.draw.rect(screen, (158, 122, 68), stage_rect, width=2, border_radius=6)
+        pygame.draw.rect(screen, (158, 134, 96), stage_rect, width=2)

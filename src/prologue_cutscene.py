@@ -17,6 +17,7 @@ except ImportError:
 from audio import audio
 from fonts import get_font
 from settings import ASSETS_DIR, GOLD_COLOR, HEIGHT, WIDTH
+from ui_theme import draw_ui_button
 
 # ---------------------------------------------------------------------------
 # Fear & Hunger Dark-Fantasy Palette & Lady's Note Pixel Ink Palette
@@ -846,25 +847,14 @@ class PrologueCutscene:
     def _draw_skip_button(self, screen):
         if self.state == "FADE_TO_GAME":
             return
-        rect = self.skip_rect
-        is_letter = self.state in ("LETTER_FADE_IN", "LETTER_WRITING", "LETTER_READY")
-
-        surf = pygame.Surface((rect.w, rect.h), pygame.SRCALPHA)
-        if is_letter:
-            bg = (58, 36, 22, 225) if self.skip_hovered else (36, 22, 14, 195)
-            border = (216, 196, 154) if self.skip_hovered else (158, 126, 86)
-            txt_col = (248, 238, 212) if self.skip_hovered else (232, 214, 178)
-        else:
-            bg = (42, 16, 26, 215) if self.skip_hovered else (16, 10, 12, 145)
-            border = EMBER_GOLD if self.skip_hovered else (118, 96, 78)
-            txt_col = (242, 230, 198) if self.skip_hovered else (184, 154, 112)
-
-        pygame.draw.rect(surf, bg, (0, 0, rect.w, rect.h), border_radius=4)
-        screen.blit(surf, rect.topleft)
-        pygame.draw.rect(screen, border, rect, width=1 if not self.skip_hovered else 2, border_radius=4)
-
-        lbl = self.small_font.render("SKIP  [ESC]", True, txt_col)
-        screen.blit(lbl, (rect.centerx - lbl.get_width() // 2, rect.centery - lbl.get_height() // 2 + 1))
+        draw_ui_button(
+            screen,
+            self.skip_rect,
+            label="SKIP  [ESC]",
+            font=self.small_font,
+            variant="default",
+            hovered=self.skip_hovered,
+        )
 
     def draw(self, screen):
         if pygame is None:

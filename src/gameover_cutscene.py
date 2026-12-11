@@ -5,6 +5,7 @@ import pygame
 from settings import WIDTH, HEIGHT, ASSETS_DIR, GOLD_COLOR, FAIL_COLOR, TEXT_COLOR
 from fonts import get_font
 from audio import audio
+from ui_theme import draw_ui_button
 
 
 class GameOverCutscene:
@@ -347,9 +348,9 @@ class GameOverCutscene:
         inner_r = sx + lw + inner_w - 6
 
         tag = pygame.Rect(inner_x, sy - 10, 78, 24)
-        pygame.draw.rect(screen, (36, 18, 12), tag.inflate(4, 4), border_radius=3)
-        pygame.draw.rect(screen, (132, 56, 42), tag, border_radius=2)
-        pygame.draw.rect(screen, (226, 186, 118), tag, width=2, border_radius=2)
+        pygame.draw.rect(screen, (14, 9, 10), tag.inflate(4, 4))
+        pygame.draw.rect(screen, (118, 42, 34), tag)
+        pygame.draw.rect(screen, (218, 184, 118), tag, width=2)
         name_surf = self.name_font.render("LADY", True, (255, 244, 220))
         screen.blit(name_surf, (tag.centerx - name_surf.get_width() // 2, tag.centery - name_surf.get_height() // 2))
 
@@ -417,15 +418,13 @@ class GameOverCutscene:
             screen.blit(caption, (WIDTH // 2 - caption.get_width() // 2, 124))
 
             if self.state in ("ALLEY_LOOP", "FADE_TO_HOME"):
-                bg = (68, 46, 38) if self.restart_hovered else (34, 28, 34)
-                border = GOLD_COLOR if self.restart_hovered else (132, 118, 108)
-                pygame.draw.rect(screen, (12, 10, 14), self.btn_restart.inflate(4, 4), border_radius=5)
-                pygame.draw.rect(screen, bg, self.btn_restart, border_radius=4)
-                pygame.draw.rect(screen, border, self.btn_restart, width=2, border_radius=4)
-                r_txt = self.sub_font.render("NEXT  >", True, GOLD_COLOR if self.restart_hovered else TEXT_COLOR)
-                screen.blit(
-                    r_txt,
-                    (self.btn_restart.centerx - r_txt.get_width() // 2, self.btn_restart.centery - r_txt.get_height() // 2 + 1),
+                draw_ui_button(
+                    screen,
+                    self.btn_restart,
+                    label="NEXT  >",
+                    font=self.sub_font,
+                    variant="primary",
+                    hovered=self.restart_hovered,
                 )
 
         if self.fade_alpha > 1.0:

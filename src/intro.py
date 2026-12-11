@@ -77,13 +77,9 @@ class RoundIntro:
 
         self.reset(1, BASE_BILL)
 
-    def reset(self, round_number=1, bill=BASE_BILL, can_skip=False):
+    def reset(self, round_number=1, bill=BASE_BILL):
         self.round_number = round_number
         self.bill = bill
-        self.can_skip = bool(can_skip)
-        self.skip_btn_rect = None
-        self.skip_hovered = False
-        self._prev_skip_hovered = False
         self.phase = "NOTE"  # NOTE -> NOTE_EXIT -> COUNTDOWN
         self.slide_t = 0.0
         self.hands_t = 0.0
@@ -111,16 +107,6 @@ class RoundIntro:
             if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 audio.play_click()
             return None
-        if self.can_skip:
-            if event.type == pygame.KEYDOWN and event.key == pygame.K_TAB:
-                return "SKIP"
-            if (
-                event.type == pygame.MOUSEBUTTONDOWN
-                and event.button == 1
-                and self.skip_btn_rect is not None
-                and self.skip_btn_rect.collidepoint(event.pos)
-            ):
-                return "SKIP"
         if (event.type == pygame.KEYDOWN and event.key in (pygame.K_SPACE, pygame.K_RETURN)) or (
             event.type == pygame.MOUSEBUTTONDOWN and event.button == 1
         ):
@@ -146,19 +132,6 @@ class RoundIntro:
                     self._grip_sfx_played = True
                     audio.play("paper_grip")
                 self.hands_t = min(1.0, self.hands_t + dt * 2.8)
-            if (
-                self.can_skip
-                and self.hands_t >= 0.75
-                and mouse_pos is not None
-                and self.skip_btn_rect is not None
-            ):
-                self.skip_hovered = self.skip_btn_rect.collidepoint(mouse_pos)
-                if self.skip_hovered and not self._prev_skip_hovered:
-                    audio.play_hover()
-                self._prev_skip_hovered = self.skip_hovered
-            else:
-                self.skip_hovered = False
-                self._prev_skip_hovered = False
             return False
 
         if self.phase == "NOTE_EXIT":
@@ -305,48 +278,12 @@ class RoundIntro:
             screen.blit(self.hand_l, (left_x, grip_y))
             screen.blit(self.hand_r, (right_x, grip_y))
 
-        # Optional Pay & Skip button when player already has enough banked gold
-        if self.can_skip and self.phase == "NOTE" and self.hands_t >= 0.75:
-            btn_w, btn_h = 278, 34
-            btn_rect = pygame.Rect(WIDTH // 2 - btn_w // 2, HEIGHT - 76, btn_w, btn_h)
-            self.skip_btn_rect = btn_rect
-            pulse = 0.5 + 0.5 * math.sin(self.note_time * 4.2)
-
-            pygame.draw.rect(screen, (10, 12, 10), btn_rect.inflate(4, 4), border_radius=5)
-            bsurf = pygame.Surface((btn_rect.w, btn_rect.h), pygame.SRCALPHA)
-            bg_col = (44, 98, 56, 244) if self.skip_hovered else (26, 64, 36, 232)
-            pygame.draw.rect(bsurf, bg_col, (0, 0, btn_rect.w, btn_rect.h), border_radius=4)
-            screen.blit(bsurf, btn_rect.topleft)
-
-            border_col = (
-                (255, 234, 134)
-                if self.skip_hovered
-                else (
-                    int(142 + (242 - 142) * pulse),
-                    int(224 + (212 - 224) * pulse),
-                    int(118 + (108 - 118) * pulse),
-                )
-            )
-            pygame.draw.rect(screen, border_col, btn_rect, width=2, border_radius=4)
-
-            btn_label = f"PAY {self.bill}g & SKIP DAY  [TAB]"
-            lbl_col = (255, 248, 212) if self.skip_hovered else (238, 250, 224)
-            lbl_shad = self.sub_font.render(btn_label, True, (10, 14, 10))
-            lbl_txt = self.sub_font.render(btn_label, True, lbl_col)
-            bx = btn_rect.centerx - lbl_txt.get_width() // 2
-            by = btn_rect.centery - lbl_txt.get_height() // 2 + 1
-            screen.blit(lbl_shad, (bx + 1, by + 1))
-            screen.blit(lbl_txt, (bx, by))
-        else:
-            self.skip_btn_rect = None
-
         # Prompt at very bottom
         if self.phase == "NOTE" and self.hands_t >= 0.85:
             pulse = 155 + int(math.sin(self.note_time * 5.0) * 80)
             prompt = self.small_font.render("[ CLICK / SPACE TO START DAY ]", True, (242, 224, 188))
             prompt.set_alpha(pulse)
-            prompt_y = HEIGHT - 28 if self.can_skip else HEIGHT - 32
-            screen.blit(prompt, (WIDTH // 2 - prompt.get_width() // 2, prompt_y))
+            screen.blit(prompt, (WIDTH // 2 - prompt.get_width() // 2, HEIGHT - 32))
 
     def draw(self, screen):
         if not self.active:

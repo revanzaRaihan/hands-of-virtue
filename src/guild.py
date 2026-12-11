@@ -8,6 +8,7 @@ from fonts import get_font
 from audio import audio
 from settings_menu import draw_settings_badge
 from unlock_popup import UnlockHighlightPopup
+from ui_theme import draw_ui_badge, draw_ui_button
 
 
 class GuildMenu:
@@ -473,40 +474,49 @@ class GuildMenu:
         scaled = pygame.transform.smoothscale(sub, (WIDTH, HEIGHT))
         screen.blit(scaled, (0, 0))
 
-    def _draw_badge_frame(self, screen, rect, hovered=False, border_col=(168, 134, 86)):
-        bg = (64, 44, 34, 235) if hovered else (38, 26, 20, 225)
-        rim = GOLD_COLOR if hovered else border_col
-
-        pygame.draw.rect(screen, (14, 10, 10), rect.inflate(4, 4), border_radius=6)
-        surf = pygame.Surface((rect.w, rect.h), pygame.SRCALPHA)
-        pygame.draw.rect(surf, bg, (0, 0, rect.w, rect.h), border_radius=5)
-        pygame.draw.line(surf, (96, 70, 50, 160), (4, 3), (rect.w - 5, 3), 2)
-        screen.blit(surf, rect.topleft)
-        pygame.draw.rect(screen, rim, rect, width=2, border_radius=5)
-
     def _draw_top_hud(self, screen, round_mgr):
-        day_surf = self.hud_font.render(f"DAY {round_mgr.round_number}", True, (242, 228, 198))
-        left_w = 12 + self.icon_day.get_width() + 10 + day_surf.get_width() + 16
+        day_label = f"DAY {round_mgr.round_number}"
+        day_w = self.hud_font.size(day_label)[0]
+        left_w = 12 + self.icon_day.get_width() + 10 + day_w + 16
         left_rect = pygame.Rect(20, 18, left_w, 40)
-        self._draw_badge_frame(screen, left_rect)
-        screen.blit(self.icon_day, (left_rect.x + 12, left_rect.centery - self.icon_day.get_height() // 2))
-        screen.blit(day_surf, (left_rect.x + 12 + self.icon_day.get_width() + 10, left_rect.centery - day_surf.get_height() // 2 + 1))
+        draw_ui_badge(
+            screen,
+            left_rect,
+            label=day_label,
+            font=self.hud_font,
+            icon=self.icon_day,
+            text_col=(242, 232, 206),
+        )
 
         self.btn_settings = pygame.Rect(left_rect.right + 10, 18, 40, 40)
         draw_settings_badge(screen, self.btn_settings, hovered=self.settings_hovered)
 
-        gold_surf = self.hud_font.render(f"{round_mgr.total_coins}g", True, GOLD_COLOR)
-        right_w = max(112, 12 + self.icon_pouch.get_width() + 10 + gold_surf.get_width() + 16)
+        gold_label = f"{round_mgr.total_coins}g"
+        gold_w = self.hud_font.size(gold_label)[0]
+        right_w = max(112, 12 + self.icon_pouch.get_width() + 10 + gold_w + 16)
         right_rect = pygame.Rect(WIDTH - right_w - 20, 18, right_w, 40)
-        self._draw_badge_frame(screen, right_rect, border_col=(204, 162, 82))
-        screen.blit(self.icon_pouch, (right_rect.x + 10, right_rect.centery - self.icon_pouch.get_height() // 2))
-        screen.blit(gold_surf, (right_rect.right - gold_surf.get_width() - 16, right_rect.centery - gold_surf.get_height() // 2 + 1))
+        draw_ui_badge(
+            screen,
+            right_rect,
+            label=gold_label,
+            font=self.hud_font,
+            icon=self.icon_pouch,
+            rim=(196, 162, 100),
+            text_col=GOLD_COLOR,
+            align="right",
+        )
 
     def _draw_close_button(self, screen):
-        self._draw_badge_frame(screen, self.btn_back, hovered=self.back_hovered)
-        screen.blit(self.icon_back, (self.btn_back.x + 12, self.btn_back.centery - self.icon_back.get_height() // 2))
-        lbl = self.hud_font.render("CLOSE", True, GOLD_COLOR if self.back_hovered else (242, 228, 198))
-        screen.blit(lbl, (self.btn_back.x + 40, self.btn_back.centery - lbl.get_height() // 2 + 1))
+        draw_ui_button(
+            screen,
+            self.btn_back,
+            label="CLOSE",
+            font=self.hud_font,
+            variant="default",
+            hovered=self.back_hovered,
+            icon=self.icon_back,
+            align="left",
+        )
         self.btn_settings = pygame.Rect(self.btn_back.right + 10, 18, 40, 40)
         draw_settings_badge(screen, self.btn_settings, hovered=self.settings_hovered)
 
@@ -541,9 +551,9 @@ class GuildMenu:
         inner_r = sx + lw + inner_w - 6
 
         tag = pygame.Rect(inner_x, sy - 10, 78, 24)
-        pygame.draw.rect(screen, (36, 18, 12), tag.inflate(4, 4), border_radius=3)
-        pygame.draw.rect(screen, (132, 56, 42), tag, border_radius=2)
-        pygame.draw.rect(screen, (226, 186, 118), tag, width=2, border_radius=2)
+        pygame.draw.rect(screen, (14, 9, 10), tag.inflate(4, 4))
+        pygame.draw.rect(screen, (118, 42, 34), tag)
+        pygame.draw.rect(screen, (218, 184, 118), tag, width=2)
         name_surf = self.name_font.render("LADY", True, (255, 244, 220))
         screen.blit(name_surf, (tag.centerx - name_surf.get_width() // 2, tag.centery - name_surf.get_height() // 2))
 
@@ -565,9 +575,9 @@ class GuildMenu:
                 is_sel = (i == self.selected_opt)
                 if is_sel:
                     hi = pygame.Surface((orect.w, orect.h), pygame.SRCALPHA)
-                    pygame.draw.rect(hi, (138, 86, 38, 42), (0, 0, orect.w, orect.h), border_radius=3)
+                    hi.fill((138, 86, 38, 42))
                     screen.blit(hi, orect.topleft)
-                    pygame.draw.rect(screen, (148, 92, 42), orect, width=1, border_radius=3)
+                    pygame.draw.rect(screen, (148, 92, 42), orect, width=1)
 
                 prefix = "> " if is_sel else "  "
                 col = accent if is_sel else (96, 66, 42)

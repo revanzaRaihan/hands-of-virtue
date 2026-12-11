@@ -11,6 +11,13 @@ except ImportError:  # Allows pure-logic unit tests without pygame installed
 
 from settings import WIDTH, HEIGHT, MASTER_VOLUME, BGM_VOLUME, SFX_VOLUME, GOLD_COLOR, PASS_COLOR, FAIL_COLOR, TEXT_COLOR
 from audio import audio
+from ui_theme import (
+    UI_OUTER_INK,
+    draw_ui_button,
+    draw_ui_divider,
+    draw_ui_panel,
+    draw_ui_row_highlight,
+)
 
 USER_SETTINGS_PATH = os.path.join(os.path.dirname(__file__), "..", "user_settings.json")
 
@@ -123,24 +130,16 @@ def draw_gear_icon(screen, cx, cy, color=(236, 214, 162), outline=(18, 12, 12)):
 
 
 def draw_settings_badge(screen, rect, hovered=False, label=None, font=None):
-    """Draw a medieval wood-and-gold badge button with gear icon (matches HUD & Guild)."""
-    bg = (64, 44, 34, 235) if hovered else (38, 26, 20, 222)
-    rim = GOLD_COLOR if hovered else (168, 134, 86)
-
-    pygame.draw.rect(screen, (14, 10, 10), rect.inflate(4, 4), border_radius=6)
-    surf = pygame.Surface((rect.w, rect.h), pygame.SRCALPHA)
-    pygame.draw.rect(surf, bg, (0, 0, rect.w, rect.h), border_radius=5)
-    pygame.draw.line(surf, (96, 70, 50, 160), (4, 3), (rect.w - 5, 3), 2)
-    screen.blit(surf, rect.topleft)
-    pygame.draw.rect(screen, rim, rect, width=2, border_radius=5)
-
-    gear_col = GOLD_COLOR if hovered else (236, 214, 162)
-    if label and font is not None:
-        draw_gear_icon(screen, rect.x + 19, rect.centery, color=gear_col)
-        txt = font.render(label, True, GOLD_COLOR if hovered else (238, 224, 194))
-        screen.blit(txt, (rect.x + 36, rect.centery - txt.get_height() // 2 + 1))
-    else:
-        draw_gear_icon(screen, rect.centerx, rect.centery, color=gear_col)
+    """Draw the unified dark-fantasy settings button with gear icon (HUD & Guild)."""
+    draw_ui_button(
+        screen,
+        rect,
+        label=label or "",
+        font=font,
+        variant="default",
+        hovered=hovered,
+        icon_fn=lambda s, cx, cy, col: draw_gear_icon(s, cx, cy, color=col),
+    )
 
 
 class SettingsMenu:
@@ -463,64 +462,36 @@ class SettingsMenu:
 
         return None
 
-    def _draw_diamond(self, screen, cx, cy, r, fill, border):
-        pts = [(cx, cy - r), (cx + r, cy), (cx, cy + r), (cx - r, cy)]
-        pygame.draw.polygon(screen, fill, pts)
-        pygame.draw.polygon(screen, border, pts, 2)
-
     def draw(self, screen, mouse_pos):
         if not self.is_open:
             return
 
         # Dimmed atmospheric backdrop
         dim = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-        dim.fill((10, 8, 12, 186))
+        dim.fill((8, 6, 10, 192))
         screen.blit(dim, (0, 0))
 
         box = self.panel_rect
-        # Outer dark frame + warm obsidian panel
-        pygame.draw.rect(screen, (6, 4, 8), box.inflate(8, 8), border_radius=8)
-        panel = pygame.Surface((box.w, box.h), pygame.SRCALPHA)
-        pygame.draw.rect(panel, (22, 16, 18, 244), (0, 0, box.w, box.h), border_radius=6)
-        pygame.draw.line(panel, (92, 70, 52, 160), (6, 4), (box.w - 7, 4), 2)
-        screen.blit(panel, box.topleft)
-        pygame.draw.rect(screen, (186, 150, 92), box, width=2, border_radius=6)
-        pygame.draw.rect(screen, (78, 60, 48), box.inflate(-8, -8), width=1, border_radius=4)
-
-        # Corner gold rivets
-        for rx, ry in (
-            (box.left + 10, box.top + 10),
-            (box.right - 10, box.top + 10),
-            (box.left + 10, box.bottom - 10),
-            (box.right - 10, box.bottom - 10),
-        ):
-            pygame.draw.circle(screen, (238, 206, 128), (rx, ry), 3)
-            pygame.draw.circle(screen, (42, 26, 18), (rx, ry), 3, 1)
+        draw_ui_panel(screen, box, show_rivets=True)
 
         # Header title & ornamental rule
         header_txt = "PAUSED  -  SETTINGS" if self.context == "ingame" else "SETTINGS"
-        title_shad = self.title_font.render(header_txt, True, (8, 6, 10))
-        title_surf = self.title_font.render(header_txt, True, (246, 228, 186))
+        title_shad = self.title_font.render(header_txt, True, UI_OUTER_INK)
+        title_surf = self.title_font.render(header_txt, True, (246, 234, 206))
         tx = box.centerx - title_surf.get_width() // 2
         ty = box.top + 24
         screen.blit(title_shad, (tx + 2, ty + 2))
         screen.blit(title_surf, (tx, ty))
 
         div_y = box.top + 68
-        pygame.draw.line(screen, (132, 102, 66), (box.left + 44, div_y), (box.centerx - 16, div_y), 2)
-        pygame.draw.line(screen, (132, 102, 66), (box.centerx + 16, div_y), (box.right - 44, div_y), 2)
-        self._draw_diamond(screen, box.centerx, div_y, 5, (148, 44, 34), (226, 186, 114))
+        draw_ui_divider(screen, box.left + 44, box.right - 44, div_y, cx=box.centerx, show_diamond=True)
 
         # Setting rows
         for idx, (row, rect) in enumerate(zip(self._rows, self._row_rects)):
             is_sel = (idx == self.selected)
             if row["kind"] in ("slider", "toggle"):
                 if is_sel:
-                    pulse = 58 + int(math.sin(self.time * 4.5) * 12)
-                    hi = pygame.Surface((rect.w, rect.h), pygame.SRCALPHA)
-                    pygame.draw.rect(hi, (138, 104, 68, pulse), (0, 0, rect.w, rect.h), border_radius=4)
-                    screen.blit(hi, rect.topleft)
-                    pygame.draw.rect(screen, (186, 150, 92), rect, width=1, border_radius=4)
+                    draw_ui_row_highlight(screen, rect, time_sec=self.time)
 
                 lbl_col = (250, 240, 218) if is_sel else (206, 196, 182)
                 lbl = self.label_font.render(row["label"], True, lbl_col)
@@ -532,23 +503,27 @@ class SettingsMenu:
                     track = self._slider_rects[key]
                     is_dim = self.settings.muted
 
-                    pygame.draw.rect(screen, (12, 9, 12), track.inflate(4, 4), border_radius=5)
-                    pygame.draw.rect(screen, (48, 38, 36), track, border_radius=4)
+                    pygame.draw.rect(screen, UI_OUTER_INK, track.inflate(4, 4))
+                    pygame.draw.rect(screen, (36, 30, 30), track)
 
                     fill_w = int(track.w * val)
                     if fill_w > 0:
-                        fill_col = (122, 110, 96) if is_dim else (218, 168, 72)
-                        hi_col = (158, 146, 132) if is_dim else (252, 224, 142)
-                        pygame.draw.rect(screen, fill_col, (track.x, track.y, fill_w, track.h), border_radius=4)
-                        pygame.draw.rect(screen, hi_col, (track.x + 2, track.y + 2, max(0, fill_w - 4), 3), border_radius=2)
-                    pygame.draw.rect(screen, (152, 122, 78), track, width=1, border_radius=4)
+                        fill_col = (108, 98, 90) if is_dim else (196, 154, 76)
+                        hi_col = (146, 134, 122) if is_dim else (244, 214, 138)
+                        pygame.draw.rect(screen, fill_col, (track.x, track.y, fill_w, track.h))
+                        pygame.draw.rect(screen, hi_col, (track.x + 2, track.y + 2, max(0, fill_w - 4), 2))
+                    pygame.draw.rect(screen, (148, 134, 114), track, width=1)
 
-                    # Carved thumb knob
+                    # Square carved pixel slider thumb
                     kx = track.x + fill_w
-                    knob = pygame.Rect(kx - 7, track.centery - 10, 14, 20)
-                    pygame.draw.rect(screen, (14, 10, 12), knob.inflate(4, 4), border_radius=4)
-                    pygame.draw.rect(screen, (242, 212, 134) if (is_sel or self.dragging_key == key) else (196, 162, 96), knob, border_radius=3)
-                    pygame.draw.rect(screen, (64, 42, 24), knob, width=2, border_radius=3)
+                    knob = pygame.Rect(kx - 6, track.centery - 9, 12, 18)
+                    pygame.draw.rect(screen, UI_OUTER_INK, knob.inflate(4, 4))
+                    pygame.draw.rect(
+                        screen,
+                        (242, 212, 134) if (is_sel or self.dragging_key == key) else (188, 162, 108),
+                        knob,
+                    )
+                    pygame.draw.rect(screen, (52, 36, 24), knob, width=2)
 
                     pct = self.val_font.render(f"{int(round(val * 100))}%", True, (146, 138, 130) if is_dim else GOLD_COLOR)
                     screen.blit(pct, (rect.right - pct.get_width() - 10, rect.centery - pct.get_height() // 2 + 1))
@@ -559,41 +534,40 @@ class SettingsMenu:
                     pill = pygame.Rect(rect.right - 96, rect.centery - 14, 84, 28)
 
                     if key == "muted":
-                        bg = (142, 46, 42) if active else (46, 52, 48)
-                        border = (232, 108, 96) if active else (138, 126, 108)
+                        variant = "danger" if active else "default"
                         t_txt = "MUTED" if active else "OFF"
-                        t_col = (255, 232, 224) if active else (210, 204, 194)
                     else:
-                        bg = (54, 114, 62) if active else (68, 46, 44)
-                        border = PASS_COLOR if active else (152, 116, 102)
+                        variant = "positive" if active else "default"
                         t_txt = "ON" if active else "OFF"
-                        t_col = (242, 255, 236) if active else (218, 196, 186)
 
-                    pygame.draw.rect(screen, (10, 8, 10), pill.inflate(4, 4), border_radius=5)
-                    pygame.draw.rect(screen, bg, pill, border_radius=4)
-                    pygame.draw.rect(screen, border, pill, width=2, border_radius=4)
-                    ts = self.val_font.render(t_txt, True, t_col)
-                    screen.blit(ts, (pill.centerx - ts.get_width() // 2, pill.centery - ts.get_height() // 2 + 1))
+                    draw_ui_button(
+                        screen,
+                        pill,
+                        label=t_txt,
+                        font=self.val_font,
+                        variant=variant,
+                        hovered=is_sel and pill.collidepoint(mouse_pos),
+                    )
 
             else:
                 for b_idx, (act_id, label) in enumerate(row["buttons"]):
                     brect = self._btn_rects[act_id]
                     hov = brect.collidepoint(mouse_pos) or (is_sel and b_idx == self._selected_btn)
                     if act_id in ("RESUME", "CLOSE"):
-                        bg = (74, 106, 62) if hov else (50, 74, 44)
-                        border = GOLD_COLOR if hov else (142, 178, 118)
+                        variant = "primary"
                     elif act_id == "QUIT":
-                        bg = (128, 46, 42) if hov else (86, 34, 34)
-                        border = GOLD_COLOR if hov else (178, 92, 84)
+                        variant = "danger"
                     else:
-                        bg = (76, 54, 38) if hov else (48, 34, 26)
-                        border = GOLD_COLOR if hov else (158, 126, 82)
+                        variant = "default"
 
-                    pygame.draw.rect(screen, (10, 8, 10), brect.inflate(4, 4), border_radius=5)
-                    pygame.draw.rect(screen, bg, brect, border_radius=4)
-                    pygame.draw.rect(screen, border, brect, width=2, border_radius=4)
-                    bs = self.btn_font.render(label, True, (255, 246, 224) if hov else (232, 222, 206))
-                    screen.blit(bs, (brect.centerx - bs.get_width() // 2, brect.centery - bs.get_height() // 2 + 1))
+                    draw_ui_button(
+                        screen,
+                        brect,
+                        label=label,
+                        font=self.btn_font,
+                        variant=variant,
+                        hovered=hov,
+                    )
 
         # Subtle footer hint
         hint = self.hint_font.render("[ ESC ] Back   |   [ Drag / Arrows ] Adjust   |   [ M ] Mute", True, (152, 138, 120))

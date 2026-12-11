@@ -5,6 +5,7 @@ import pygame
 from settings import WIDTH, HEIGHT, ASSETS_DIR
 from fonts import get_font
 from audio import audio
+from ui_theme import draw_ui_panel, draw_ui_row_highlight
 
 
 class StartScreen:
@@ -202,29 +203,16 @@ class StartScreen:
 
     def _draw_rpg_menu(self, screen):
         box = self.menu_box
-
-        # Semi-transparent dark window backing
-        panel = pygame.Surface((box.w, box.h), pygame.SRCALPHA)
-        panel.fill((12, 10, 14, 212))
-        screen.blit(panel, box.topleft)
-
-        # Classic thin metallic grey RPG double-frame
-        pygame.draw.rect(screen, (8, 6, 10), box.inflate(4, 4), width=2)
-        pygame.draw.rect(screen, (158, 152, 148), box, width=2)
-        pygame.draw.rect(screen, (72, 66, 68), box.inflate(-4, -4), width=1)
+        draw_ui_panel(screen, box, bg=(12, 10, 14, 218), show_rivets=False)
 
         for i, (act_id, label) in enumerate(self.options):
             rect = self.opt_rects[i]
             is_sel = (i == self.selected)
 
             if is_sel:
-                pulse = 86 + int(math.sin(self.time * 4.2) * 16)
-                hi = pygame.Surface((rect.w, rect.h), pygame.SRCALPHA)
-                hi.fill((118, 106, 112, pulse))
-                pygame.draw.rect(hi, (192, 184, 178, 165), (0, 0, rect.w, rect.h), width=1)
-                screen.blit(hi, rect.topleft)
+                draw_ui_row_highlight(screen, rect, time_sec=self.time)
 
-            col = (248, 242, 232) if is_sel else (196, 190, 182)
+            col = (252, 244, 224) if is_sel else (196, 190, 182)
             shad = self.menu_font.render(label, True, (8, 6, 10))
             txt = self.menu_font.render(label, True, col)
             tx = rect.x + 12

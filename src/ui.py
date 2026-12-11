@@ -5,6 +5,7 @@ import pygame
 from settings import *
 from fonts import get_font
 from settings_menu import draw_settings_badge
+from ui_theme import UI_DIVIDER_LINE, UI_TEXT_SHADOW, draw_ui_badge
 
 _assets = None
 
@@ -31,15 +32,11 @@ def _load_ui_assets():
 
 
 def get_coin_ui_pos():
-    return (WIDTH - 116 - 14 + 19, 12 + 32 + 8 + 18)
+    return (WIDTH - 122 - 14 + 22, 12 + 34 + 8 + 17)
 
 
 def get_settings_ui_rect():
     return pygame.Rect(14, 12, 82, 34)
-
-
-def get_skip_day_ui_rect():
-    return pygame.Rect(WIDTH - 132 - 14, 124, 132, 30)
 
 
 def _slide_offset(progress, delay=0.0, distance=180, direction=1):
@@ -143,7 +140,6 @@ def draw_hud(
     damage=None,
     slide_progress=1.0,
     settings_hovered=False,
-    skip_hovered=False,
 ):
     if slide_progress <= 0.0:
         return
@@ -158,95 +154,55 @@ def draw_hud(
     s_rect.x += _slide_offset(slide_progress, 0.04, 160, direction=1)
     draw_settings_badge(screen, s_rect, hovered=settings_hovered, label="ESC", font=ui["small_font"])
 
-    tp = ui["timer_panel"]
-    tx = WIDTH - tp.get_width() - margin_r + _slide_offset(slide_progress, 0.00, 180, direction=-1)
-    ty = 12
-    screen.blit(tp, (tx, ty))
-
-    day_text = small_font.render(f"DAY {round_mgr.round_number}", True, (220, 205, 175))
-    screen.blit(day_text, (tx + 12, ty + (tp.get_height() - day_text.get_height()) // 2 + 1))
-
-    div_x = tx + 68
-    pygame.draw.line(screen, (110, 95, 85), (div_x, ty + 7), (div_x, ty + tp.get_height() - 8), 2)
-
-    hg = ui["hourglass_icon"]
-    screen.blit(hg, (div_x + 10, ty + (tp.get_height() - hg.get_height()) // 2))
-
-    timer_color = TIMER_WARN_COLOR if round_mgr.time_left <= 10 else TEXT_COLOR
+    day_str = f"DAY {round_mgr.round_number}"
     secs = max(0, int(round_mgr.time_left + 0.999))
-    timer_text = med_font.render(f"{secs}s", True, timer_color)
-    screen.blit(timer_text, (div_x + 34, ty + (tp.get_height() - timer_text.get_height()) // 2 + 1))
+    timer_str = f"{secs}s"
+    timer_color = TIMER_WARN_COLOR if round_mgr.time_left <= 10 else (244, 236, 218)
 
-    pill = ui["coin_pill"]
-    cx = WIDTH - pill.get_width() - margin_r + _slide_offset(slide_progress, 0.08, 180, direction=-1)
-    cy = ty + tp.get_height() + 8
-    screen.blit(pill, (cx, cy))
-    screen.blit(ui["coin_icon"], (cx + 8, cy + (pill.get_height() - 22) // 2))
+    day_surf = small_font.render(day_str, True, (236, 224, 198))
+    day_shad = small_font.render(day_str, True, UI_TEXT_SHADOW)
+    timer_surf = med_font.render(timer_str, True, timer_color)
+    timer_shad = med_font.render(timer_str, True, UI_TEXT_SHADOW)
+    hg = ui["hourglass_icon"]
 
-    coins_surf = med_font.render(f"{round_mgr.current_funds()}", True, (255, 255, 255))
-    text_x = cx + 36 + (pill.get_width() - 44 - coins_surf.get_width()) // 2
-    text_y = cy + (pill.get_height() - coins_surf.get_height()) // 2 + 1
-    screen.blit(coins_surf, (text_x, text_y))
+    tp_w = max(164, 14 + day_surf.get_width() + 14 + 2 + 10 + hg.get_width() + 8 + timer_surf.get_width() + 14)
+    tp_h = 34
+    tx = WIDTH - tp_w - margin_r + _slide_offset(slide_progress, 0.00, 180, direction=-1)
+    ty = 12
+    timer_rect = pygame.Rect(tx, ty, tp_w, tp_h)
+    draw_ui_badge(screen, timer_rect)
 
-    # Live bill urgency badge right beneath the coin pill
-    bill_covered = round_mgr.current_funds() >= round_mgr.bill
-    bill_str = f"PAID {round_mgr.bill}g" if bill_covered else f"DUE {round_mgr.bill}g"
-    bill_col = PASS_COLOR if bill_covered else (255, 198, 134)
-    bill_surf = ui["small_font"].render(bill_str, True, bill_col)
-    bw = max(pill.get_width(), bill_surf.get_width() + 20)
-    bh = 24
-    bx = WIDTH - bw - margin_r + _slide_offset(slide_progress, 0.14, 180, direction=-1)
-    by = cy + pill.get_height() + 6
-    brect = pygame.Rect(bx, by, bw, bh)
+    day_y = timer_rect.centery - day_surf.get_height() // 2 + 1
+    screen.blit(day_shad, (tx + 14 + 1, day_y + 1))
+    screen.blit(day_surf, (tx + 14, day_y))
 
-    pygame.draw.rect(screen, (14, 10, 10), brect.inflate(4, 4), border_radius=5)
-    bsurf = pygame.Surface((brect.w, brect.h), pygame.SRCALPHA)
-    bg_rgba = (24, 46, 28, 224) if bill_covered else (48, 22, 20, 224)
-    border_col = PASS_COLOR if bill_covered else (204, 86, 68)
-    pygame.draw.rect(bsurf, bg_rgba, (0, 0, brect.w, brect.h), border_radius=4)
-    screen.blit(bsurf, brect.topleft)
-    pygame.draw.rect(screen, border_col, brect, width=2, border_radius=4)
-    screen.blit(
-        bill_surf,
-        (brect.centerx - bill_surf.get_width() // 2, brect.centery - bill_surf.get_height() // 2 + 1),
+    div_x = tx + 14 + day_surf.get_width() + 12
+    pygame.draw.line(screen, UI_DIVIDER_LINE, (div_x, ty + 7), (div_x, ty + tp_h - 8), 2)
+
+    hg_x = div_x + 10
+    screen.blit(hg, (hg_x, timer_rect.centery - hg.get_height() // 2))
+
+    timer_x = hg_x + hg.get_width() + 8
+    timer_y = timer_rect.centery - timer_surf.get_height() // 2 + 1
+    screen.blit(timer_shad, (timer_x + 1, timer_y + 1))
+    screen.blit(timer_surf, (timer_x, timer_y))
+
+    funds_str = f"{round_mgr.current_funds()}"
+    coin_w = max(122, 12 + ui["coin_icon"].get_width() + 12 + med_font.size(funds_str)[0] + 16)
+    coin_h = 34
+    cx = WIDTH - coin_w - margin_r + _slide_offset(slide_progress, 0.08, 180, direction=-1)
+    cy = ty + tp_h + 8
+    coin_rect = pygame.Rect(cx, cy, coin_w, coin_h)
+    draw_ui_badge(
+        screen,
+        coin_rect,
+        label=funds_str,
+        font=med_font,
+        icon=ui["coin_icon"],
+        rim=(196, 162, 100),
+        text_col=GOLD_COLOR,
+        align="right",
     )
-
-    if round_mgr.can_skip_day() and round_mgr.state in ("INTRO", "PLAYING"):
-        srect = get_skip_day_ui_rect().copy()
-        srect.x += _slide_offset(slide_progress, 0.20, 180, direction=-1)
-        t_now = pygame.time.get_ticks() / 1000.0
-        pulse = 0.5 + 0.5 * math.sin(t_now * 4.5)
-
-        pygame.draw.rect(screen, (10, 12, 10), srect.inflate(4, 4), border_radius=5)
-        ssurf = pygame.Surface((srect.w, srect.h), pygame.SRCALPHA)
-        bg_col = (44, 96, 56, 242) if skip_hovered else (26, 62, 36, 230)
-        pygame.draw.rect(ssurf, bg_col, (0, 0, srect.w, srect.h), border_radius=4)
-        screen.blit(ssurf, srect.topleft)
-
-        if skip_hovered:
-            b_col = (255, 234, 134)
-        else:
-            b_col = (
-                int(142 + (242 - 142) * pulse),
-                int(224 + (212 - 224) * pulse),
-                int(118 + (108 - 118) * pulse),
-            )
-        pygame.draw.rect(screen, b_col, srect, width=2, border_radius=4)
-
-        lbl_col = (255, 248, 212) if skip_hovered else (238, 250, 226)
-        lbl_shad = ui["small_font"].render("SKIP DAY >>", True, (10, 14, 10))
-        lbl_txt = ui["small_font"].render("SKIP DAY >>", True, lbl_col)
-        lx = srect.centerx - lbl_txt.get_width() // 2
-        ly = srect.centery - lbl_txt.get_height() // 2 + 1
-        screen.blit(lbl_shad, (lx + 1, ly + 1))
-        screen.blit(lbl_txt, (lx, ly))
-
-        hint_shad = ui["tiny_font"].render("[TAB] PAY & SKIP", True, (10, 12, 10))
-        hint_txt = ui["tiny_font"].render("[TAB] PAY & SKIP", True, (218, 232, 206))
-        hx = srect.centerx - hint_txt.get_width() // 2
-        hy = srect.bottom + 4
-        screen.blit(hint_shad, (hx + 1, hy + 1))
-        screen.blit(hint_txt, (hx, hy))
 
     _draw_combo_pixel(screen, ui, round_mgr)
 

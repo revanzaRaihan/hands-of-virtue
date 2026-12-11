@@ -17,6 +17,7 @@ from settings import (
 )
 from fonts import get_font
 from audio import audio
+from ui_theme import draw_ui_badge, draw_ui_button
 
 
 class TomeNode:
@@ -753,32 +754,35 @@ class SkillTree:
             affordable = self.can_buy(n, round_mgr.total_coins)
 
             if n.bought:
-                btn_bg = (86, 118, 74)
-                btn_border = (46, 68, 38)
+                btn_variant = "positive"
                 btn_txt = "INSCRIBED"
-                txt_col = (242, 248, 232)
+                btn_hov = False
+                btn_dis = False
             elif not unlocked:
-                btn_bg = (146, 126, 102)
-                btn_border = (98, 80, 60)
+                btn_variant = "disabled"
                 btn_txt = "LOCKED  (INSCRIBE PRIOR ROOT)"
-                txt_col = (72, 54, 38)
+                btn_hov = False
+                btn_dis = True
             elif affordable:
-                hov = interactive and self.hovered_buy
-                btn_bg = accent if not hov else (min(255, accent[0] + 22), min(255, accent[1] + 22), min(255, accent[2] + 22))
-                btn_border = (42, 24, 14)
+                btn_variant = "primary"
                 btn_txt = f"INSCRIBE  -  {n.cost}g"
-                txt_col = (255, 248, 228)
+                btn_hov = interactive and self.hovered_buy
+                btn_dis = False
             else:
-                btn_bg = (132, 86, 76)
-                btn_border = (78, 42, 36)
+                btn_variant = "danger"
                 btn_txt = f"NEED {n.cost}g"
-                txt_col = (246, 224, 214)
+                btn_hov = False
+                btn_dis = False
 
-            pygame.draw.rect(screen, (36, 22, 14), self.buy_rect.inflate(4, 4), border_radius=4)
-            pygame.draw.rect(screen, btn_bg, self.buy_rect, border_radius=3)
-            pygame.draw.rect(screen, btn_border, self.buy_rect, width=2, border_radius=3)
-            b_surf = self.btn_font.render(btn_txt, True, txt_col)
-            screen.blit(b_surf, (self.buy_rect.centerx - b_surf.get_width() // 2, self.buy_rect.centery - b_surf.get_height() // 2))
+            draw_ui_button(
+                screen,
+                self.buy_rect,
+                label=btn_txt,
+                font=self.btn_font,
+                variant=btn_variant,
+                hovered=btn_hov,
+                disabled=btn_dis,
+            )
         else:
             hint_lines = [
                 "Select a root on the left page",
@@ -875,19 +879,20 @@ class SkillTree:
         pygame.draw.line(screen, (96, 68, 42), (edge_x, edge_top), (edge_x, edge_bot), 2)
 
     def _draw_pouch_badge(self, screen, round_mgr):
-        gold_surf = self.hud_font.render(f"{round_mgr.total_coins}g", True, GOLD_COLOR)
-        w = max(112, 12 + self.icon_pouch.get_width() + 10 + gold_surf.get_width() + 16)
+        gold_label = f"{round_mgr.total_coins}g"
+        gold_w = self.hud_font.size(gold_label)[0]
+        w = max(112, 12 + self.icon_pouch.get_width() + 10 + gold_w + 16)
         rect = pygame.Rect(WIDTH - w - 20, 18, w, 40)
-
-        pygame.draw.rect(screen, (14, 10, 10), rect.inflate(4, 4), border_radius=6)
-        surf = pygame.Surface((rect.w, rect.h), pygame.SRCALPHA)
-        pygame.draw.rect(surf, (38, 26, 20, 225), (0, 0, rect.w, rect.h), border_radius=5)
-        pygame.draw.line(surf, (96, 70, 50, 160), (4, 3), (rect.w - 5, 3), 2)
-        screen.blit(surf, rect.topleft)
-        pygame.draw.rect(screen, (204, 162, 82), rect, width=2, border_radius=5)
-
-        screen.blit(self.icon_pouch, (rect.x + 10, rect.centery - self.icon_pouch.get_height() // 2))
-        screen.blit(gold_surf, (rect.right - gold_surf.get_width() - 16, rect.centery - gold_surf.get_height() // 2 + 1))
+        draw_ui_badge(
+            screen,
+            rect,
+            label=gold_label,
+            font=self.hud_font,
+            icon=self.icon_pouch,
+            rim=(196, 162, 100),
+            text_col=GOLD_COLOR,
+            align="right",
+        )
 
     def draw(self, screen, round_mgr):
         backdrop = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
@@ -903,11 +908,11 @@ class SkillTree:
             self._draw_spread_contents(screen, self.active_path, round_mgr, self.selected_node, interactive=True)
 
             for rect, sym, d in ((self.prev_page_rect, "<", -1), (self.next_page_rect, ">", 1)):
-                hov = (self.hovered_arrow == d)
-                bg = (96, 64, 42) if hov else (62, 42, 28)
-                border = GOLD_COLOR if hov else (168, 134, 86)
-                pygame.draw.rect(screen, (20, 14, 14), rect.inflate(4, 4), border_radius=4)
-                pygame.draw.rect(screen, bg, rect, border_radius=3)
-                pygame.draw.rect(screen, border, rect, width=2, border_radius=3)
-                s = self.sub_font.render(sym, True, (255, 244, 214) if hov else (242, 224, 188))
-                screen.blit(s, (rect.centerx - s.get_width() // 2, rect.centery - s.get_height() // 2))
+                draw_ui_button(
+                    screen,
+                    rect,
+                    label=sym,
+                    font=self.sub_font,
+                    variant="default",
+                    hovered=(self.hovered_arrow == d),
+                )
