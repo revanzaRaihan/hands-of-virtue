@@ -22,6 +22,7 @@ from merged_encounter import (
     Day3EncounterController,
     Day3VesselCutscene,
     MergedElite,
+    compute_camera_crop,
     compute_merged_stats,
     should_trigger_day3_vessel,
 )
@@ -65,15 +66,34 @@ class TestMergedEncounter(unittest.TestCase):
         cs.start()
         self.assertTrue(cs.active)
         self.assertEqual(cs.phase, "STAGGER_WALK")
+        # Girl must emerge from inside the left forest border, not open grass
+        self.assertLessEqual(cs.girl_x, 20.0)
+        # Every approaching slime must originate inside the forest canopy perimeter
+        for sl in cs.swarm_slimes:
+            in_forest = (
+                sl["sx"] <= 20.0
+                or sl["sx"] >= WIDTH - 20.0
+                or sl["sy"] <= 20.0
+                or sl["sy"] >= HEIGHT - 20.0
+            )
+            self.assertTrue(in_forest, f"Slime should originate inside forest border, got ({sl['sx']}, {sl['sy']})")
 
         seen_phases = {cs.phase}
         spawned = False
         finished = False
         elapsed = 0.0
-        for _ in range(450):
+        max_zoom = 1.0
+        min_cam_x = WIDTH
+        max_cam_x = 0.0
+        for _ in range(500):
             evt = cs.update(0.05)
             elapsed += 0.05
             seen_phases.add(cs.phase)
+            z, fx, _fy = cs.get_camera_state()
+            max_zoom = max(max_zoom, z)
+            if cs.active:
+                min_cam_x = min(min_cam_x, fx)
+                max_cam_x = max(max_cam_x, fx)
             if evt == "SPAWN_MERGED":
                 spawned = True
             if evt == "DONE":
@@ -82,10 +102,24 @@ class TestMergedEncounter(unittest.TestCase):
 
         self.assertTrue(spawned, "Cutscene should emit SPAWN_MERGED on EMERGE")
         self.assertTrue(finished, "Cutscene should emit DONE after EMERGE")
-        self.assertGreaterEqual(elapsed, 12.0, "Cinematic cutscene should play slowly")
+        self.assertGreaterEqual(elapsed, 14.0, "Cinematic cutscene should play slowly")
+        self.assertGreaterEqual(max_zoom, 1.45, "Camera should dolly in for dramatic close-up")
+        self.assertGreater(max_cam_x - min_cam_x, 80.0, "Camera should pan smoothly across the clearing")
+        self.assertEqual(cs.get_camera_state()[0], 1.0, "Camera should reset to 1.0x after DONE")
         for expected in ("STAGGER_WALK", "COLLAPSE", "STICK_LEGS", "STICK_TORSO", "STICK_HEAD", "EMERGE", "DONE"):
             self.assertIn(expected, seen_phases)
         self.assertTrue(all(sl["absorbed"] for sl in cs.swarm_slimes))
+        self.assertTrue(all(sl["rustled"] for sl in cs.swarm_slimes), "Every slime should cross & rustle the forest treeline")
+
+    def test_camera_crop_clamps_cleanly_within_viewport(self):
+        self.assertEqual(compute_camera_crop(1280, 720, 1.0), (0, 0, 1280, 720))
+        cx, cy, cw, ch = compute_camera_crop(1280, 720, 1.5, focus_x=0, focus_y=0)
+        self.assertEqual((cx, cy), (0, 0))
+        self.assertLess(cw, 1280)
+        self.assertLess(ch, 720)
+        cx2, cy2, cw2, ch2 = compute_camera_crop(1280, 720, 1.5, focus_x=1280, focus_y=720)
+        self.assertEqual(cx2 + cw2, 1280)
+        self.assertEqual(cy2 + ch2, 720)
 
     def test_light_attack_right_click_block_staggers_and_boosts_damage(self):
         rm = RoundManager()

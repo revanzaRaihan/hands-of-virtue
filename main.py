@@ -26,18 +26,17 @@ from audio import audio
 from settings_menu import UserSettings, SettingsMenu
 from save_manager import SaveManager
 from prologue_cutscene import PrologueCutscene
-from merged_encounter import Day3EncounterController
+from merged_encounter import Day3EncounterController, compute_camera_crop
 from web_preview import TARGET_WEB_FPS, WebPreviewBridge, should_use_web_preview
 
 
-def blit_zoomed(screen, world_surf, zoom):
+def blit_zoomed(screen, world_surf, zoom, focus=None):
     if zoom <= 1.001:
         screen.blit(world_surf, (0, 0))
         return
-    crop_w = int(WIDTH / zoom)
-    crop_h = int(HEIGHT / zoom)
-    crop_x = (WIDTH - crop_w) // 2
-    crop_y = (HEIGHT - crop_h) // 2
+    fx = WIDTH * 0.5 if focus is None else focus[0]
+    fy = HEIGHT * 0.5 if focus is None else focus[1]
+    crop_x, crop_y, crop_w, crop_h = compute_camera_crop(WIDTH, HEIGHT, zoom, fx, fy)
     sub = world_surf.subsurface((crop_x, crop_y, crop_w, crop_h))
     scaled = pygame.transform.smoothscale(sub, (WIDTH, HEIGHT))
     screen.blit(scaled, (0, 0))
@@ -571,7 +570,11 @@ def main():
             hand.set_mode("ui")
             hand.update(dt)
         else:
-            env.update(dt, mouse_pos)
+            if day3_encounter.is_cutscene_active():
+                _, cam_fx, cam_fy = day3_encounter.get_camera_state()
+                env.update(dt, (cam_fx, cam_fy))
+            else:
+                env.update(dt, mouse_pos)
             lighting.update(dt)
 
             prev_state = round_mgr.state
@@ -782,7 +785,11 @@ def main():
             env.draw_foreground(world_surf, offset)
             lighting.draw_sun_rays(world_surf, offset)
 
-            blit_zoomed(screen, world_surf, intro.get_zoom())
+            if day3_encounter.is_cutscene_active():
+                cam_zoom, cam_fx, cam_fy = day3_encounter.get_camera_state()
+                blit_zoomed(screen, world_surf, cam_zoom, focus=(cam_fx, cam_fy))
+            else:
+                blit_zoomed(screen, world_surf, intro.get_zoom())
 
             for c in coins:
                 if c.state == "FLY":

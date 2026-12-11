@@ -75,6 +75,22 @@ def compute_merged_stats(level=3):
     return max_hp, reward, speed
 
 
+def compute_camera_crop(width, height, zoom, focus_x=None, focus_y=None):
+    """Return clamped (crop_x, crop_y, crop_w, crop_h) for smooth cinematic camera pan & zoom."""
+    z = max(1.0, float(zoom))
+    if z <= 1.001:
+        return (0, 0, int(width), int(height))
+    crop_w = max(2, min(int(width), int(round(width / z))))
+    crop_h = max(2, min(int(height), int(round(height / z))))
+    fx = width * 0.5 if focus_x is None else float(focus_x)
+    fy = height * 0.5 if focus_y is None else float(focus_y)
+    crop_x = int(round(fx - crop_w * 0.5))
+    crop_y = int(round(fy - crop_h * 0.5))
+    crop_x = max(0, min(int(width) - crop_w, crop_x))
+    crop_y = max(0, min(int(height) - crop_h, crop_y))
+    return (crop_x, crop_y, crop_w, crop_h)
+
+
 def _load_sheet(meta_name, sheet_name):
     if pygame is None or not pygame.display.get_init() or pygame.display.get_surface() is None:
         return None, None, None
@@ -145,30 +161,30 @@ class _FourthWallAssets:
 
 class Day3VesselCutscene:
     """Slow cinematic in-world sequence on the grass battleground at Day 3, 20s elapsed:
-    1. STAGGER_WALK: Girl walks slowly and staggered into the middle of the grass clearing.
-    2. COLLAPSE:     Her legs give out; she drops to her knees and curls onto the grass.
-    3. STICK_LEGS:   Slimes creep slowly across the grass and begin sticking to her bare legs & feet.
-    4. STICK_TORSO:  More slimes slowly crawl over her curled hips, dress, and torso.
-    5. STICK_HEAD:   Final slimes slowly ooze across her shoulders and head, swelling into the slime pile.
-    6. EMERGE:       Soft shudder & pulse -> THE MERGED (melted slime monster with girl curled inside) awakens!
+    1. STAGGER_WALK: Girl emerges from the left forest treeline, staggering slowly into the clearing while the camera tracks her.
+    2. COLLAPSE:     Her legs give out in the middle of the grass; camera closes in then widens as slimes push out of the forest.
+    3. STICK_LEGS:   Slimes emerge from the right/bottom-right forest trees, creeping across the grass to stick to her legs.
+    4. STICK_TORSO:  Slimes emerge from the top/bottom woods, crawling onto her curled torso as camera dollies closer.
+    5. STICK_HEAD:   Slimes emerge from the left woods, closing over her head in an intimate close-up as the slime pile swells.
+    6. EMERGE:       Dramatic camera pull-back -> THE MERGED (melted slime monster with girl curled inside) awakens!
     """
 
     _anims = None
     _anim_meta = None
 
-    STAGGER_DUR = 3.80
-    COLLAPSE_DUR = 2.05
-    STICK_LEGS_DUR = 2.45
-    STICK_TORSO_DUR = 2.55
-    STICK_HEAD_DUR = 2.70
-    EMERGE_DUR = 1.75
+    STAGGER_DUR = 4.10
+    COLLAPSE_DUR = 2.25
+    STICK_LEGS_DUR = 2.75
+    STICK_TORSO_DUR = 2.75
+    STICK_HEAD_DUR = 2.85
+    EMERGE_DUR = 1.85
 
     def __init__(self, headless=False):
         self.headless = headless
         self.active = False
         self.phase = "IDLE"  # IDLE, STAGGER_WALK, COLLAPSE, STICK_LEGS, STICK_TORSO, STICK_HEAD, EMERGE, DONE
         self.phase_timer = 0.0
-        self.girl_x = 140.0
+        self.girl_x = 12.0
         self.girl_y = float(HEIGHT // 2 + 12)
         self.center_x = float(WIDTH // 2)
         self.center_y = float(HEIGHT // 2 + 12)
@@ -181,7 +197,14 @@ class Day3VesselCutscene:
         self.merged_spawned = False
         self._step_sound_cd = 0.0
         self._collapse_thud_played = False
+        self._girl_forest_rustled = False
         self._slime_anim_t = 0.0
+
+        # Smooth cinematic camera state (zoom + world-space focus point)
+        self.cam_zoom = 1.0
+        self.cam_x = float(WIDTH // 2)
+        self.cam_y = float(HEIGHT // 2)
+
         if not headless:
             self._load_sprites()
 
@@ -194,11 +217,18 @@ class Day3VesselCutscene:
             cls._anims = anims
             cls._anim_meta = meta
 
+    def get_camera_state(self):
+        """Return (zoom, focus_x, focus_y) for cinematic viewport framing."""
+        if not self.active:
+            return (1.0, float(WIDTH // 2), float(HEIGHT // 2))
+        return (self.cam_zoom, self.cam_x, self.cam_y)
+
     def start(self):
         self.active = True
         self.phase = "STAGGER_WALK"
         self.phase_timer = 0.0
-        self.girl_x = 140.0
+        # Start deep inside the left forest canopy so she physically emerges out of the woods
+        self.girl_x = 12.0
         self.girl_y = self.center_y
         self.anim_state = "stagger_walk"
         self.anim_timer = 0.0
@@ -206,31 +236,38 @@ class Day3VesselCutscene:
         self.flash_alpha = 0.0
         self.vignette_alpha = 0.0
         self.merged_spawned = False
-        self._step_sound_cd = 0.25
+        self._step_sound_cd = 0.35
         self._collapse_thud_played = False
+        self._girl_forest_rustled = False
         self._slime_anim_t = 0.0
+        self.cam_zoom = 1.0
+        self.cam_x = float(WIDTH // 2)
+        self.cam_y = float(HEIGHT // 2)
         self.swarm_slimes = self._build_swarm_slimes()
         audio.set_bgm_duck(0.48)
 
     def _build_swarm_slimes(self):
-        """Three slow waves targeting her legs (wave 0), torso (wave 1), and head (wave 2)."""
+        """Build 3 waves of slimes starting strictly inside the forest perimeter (under the canopy).
+
+        Each slime stays hidden beneath `env.draw_foreground` until its wave starts creeping out of
+        the woods—so slimes visibly emerge from the forest trees rather than spawning in open grass.
+        """
         specs = [
-            # Wave 0 -> sticking to her bare legs & feet (right side of curled figure)
-            (0, 0.10, 290.0, 26.0, 22.0, 24.0, 0.05),
-            (0, -0.35, 310.0, 20.0, 26.0, 18.0, 0.35),
-            (0, 0.58, 285.0, 18.0, 20.0, 30.0, 0.65),
-            # Wave 1 -> sticking to her curled hips, back, and torso (center)
-            (1, -1.25, 295.0, 4.0, 6.0, 14.0, 0.08),
-            (1, 1.38, 285.0, 0.0, 2.0, 24.0, 0.40),
-            (1, -0.78, 320.0, 10.0, 10.0, 16.0, 0.72),
-            # Wave 2 -> sticking over her shoulders and head (left side of curled figure)
-            (2, 2.65, 295.0, -20.0, -22.0, 12.0, 0.12),
-            (2, -2.55, 305.0, -18.0, -20.0, 18.0, 0.52),
+            # (wave, sx, sy, tx_off, ty_off, delay, travel_dur)
+            # Wave 0 -> emerge from right & bottom-right forest trees toward her bare legs/feet
+            (0, float(WIDTH - 8), self.center_y + 18.0, 26.0, 22.0, 0.00, 2.35),
+            (0, float(WIDTH - 10), self.center_y - 115.0, 22.0, 16.0, 0.32, 2.50),
+            (0, self.center_x + 250.0, float(HEIGHT - 8), 18.0, 28.0, 0.58, 2.20),
+            # Wave 1 -> emerge from top, bottom, and lower-right forest trees toward her curled torso
+            (1, self.center_x + 36.0, 8.0, 4.0, 14.0, 0.00, 2.35),
+            (1, self.center_x - 32.0, float(HEIGHT - 8), 0.0, 22.0, 0.35, 2.30),
+            (1, float(WIDTH - 10), self.center_y + 150.0, 10.0, 16.0, 0.65, 2.65),
+            # Wave 2 -> emerge from left forest trees toward her bowed head
+            (2, 8.0, self.center_y - 96.0, -20.0, 12.0, 0.05, 2.65),
+            (2, 8.0, self.center_y + 92.0, -18.0, 18.0, 0.45, 2.70),
         ]
         slimes = []
-        for wave, ang, dist, ox, _unused, oy, delay in specs:
-            sx = self.center_x + math.cos(ang) * dist
-            sy = self.center_y + math.sin(ang) * (dist * 0.58)
+        for wave, sx, sy, ox, oy, delay, travel_dur in specs:
             tx = self.center_x + ox
             ty = self.center_y + oy
             slimes.append({
@@ -242,13 +279,36 @@ class Day3VesselCutscene:
                 "tx": tx,
                 "ty": ty,
                 "delay": delay,
+                "travel_dur": travel_dur,
+                "move_timer": 0.0,
+                "started": False,
+                "rustled": False,
                 "progress": 0.0,
                 "absorbed": False,
                 "facing_right": sx < tx,
-                "scale": 0.90 + (wave * 0.05),
-                "visible": False,
+                "scale": 0.92 + (wave * 0.04),
+                "visible": True,
             })
         return slimes
+
+    def _spawn_forest_rustle(self, x, y, particles=None):
+        """Spawn dark-emerald forest leaf/bush rustle particles as an entity pushes out of the trees."""
+        if particles is None:
+            return
+        for _ in range(7):
+            particles.append(
+                Particle(
+                    x + random.uniform(-10, 10),
+                    y + random.uniform(-10, 10),
+                    random.choice([(24, 68, 36), (42, 96, 48), (64, 128, 58)]),
+                    speed_range=(20, 74),
+                    size_range=(3, 5),
+                    life_range=(0.30, 0.62),
+                )
+            )
+
+    def _is_inside_forest_border(self, x, y):
+        return x < 84.0 or x > (WIDTH - 84.0) or y < 76.0 or y > (HEIGHT - 76.0)
 
     def _advance_anim(self, dt):
         fps_map = {
@@ -298,31 +358,42 @@ class Day3VesselCutscene:
             self.anim_timer = 0.0
             self.frame_index = 0
 
-    def _update_slime_wave(self, wave_idx, travel_dur, particles=None, shake=None):
-        """Move all slimes belonging to `wave_idx` slowly across the grass until they stick to her body."""
-        any_stuck = False
+    def _launch_wave(self, wave_idx):
         for sl in self.swarm_slimes:
-            if sl["wave"] != wave_idx:
-                continue
-            sl["visible"] = True
+            if sl["wave"] == wave_idx:
+                sl["started"] = True
+
+    def _advance_started_slimes(self, dt, particles=None, shake=None):
+        """Advance every launched slime smoothly from the forest perimeter toward its body target."""
+        stuck_by_wave = {0: False, 1: False, 2: False}
+        for sl in self.swarm_slimes:
             if sl["absorbed"]:
-                any_stuck = True
+                stuck_by_wave[sl["wave"]] = True
                 continue
-            local_t = self.phase_timer - sl["delay"]
+            if not sl["started"]:
+                continue
+            sl["move_timer"] += dt
+            local_t = sl["move_timer"] - sl["delay"]
             if local_t <= 0.0:
                 continue
-            u = min(1.0, local_t / max(0.1, travel_dur))
-            # Smooth slow creeping ease-in-out
+            u = min(1.0, local_t / max(0.1, sl["travel_dur"]))
+            # Smooth creeping motion out of the woods across the grass
             eased = u * u * (3.0 - 2.0 * u)
             sl["progress"] = eased
             sl["x"] = sl["sx"] + (sl["tx"] - sl["sx"]) * eased
             sl["y"] = sl["sy"] + (sl["ty"] - sl["sy"]) * eased
-            # Gently flatten/melt into her body over the final 22% of approach
-            if u > 0.78:
-                sl["scale"] = max(0.42, 0.94 - (u - 0.78) * 2.2)
+
+            # Trigger leaf-rustle VFX the instant the slime breaks through the forest treeline
+            if not sl["rustled"] and not self._is_inside_forest_border(sl["x"], sl["y"]):
+                sl["rustled"] = True
+                self._spawn_forest_rustle(sl["x"], sl["y"], particles=particles)
+
+            # Softly flatten & cling as the slime melts onto her body
+            if u > 0.84:
+                sl["scale"] = max(0.45, 0.94 - (u - 0.84) * 2.8)
             if u >= 1.0:
                 sl["absorbed"] = True
-                any_stuck = True
+                stuck_by_wave[sl["wave"]] = True
                 audio.play("slime_kill", volume_scale=0.45, cooldown_override=0.14)
                 if shake is not None:
                     shake.trigger(3, 0.12)
@@ -338,7 +409,77 @@ class Day3VesselCutscene:
                                 life_range=(0.28, 0.56),
                             )
                         )
-        return any_stuck
+        return stuck_by_wave
+
+    def _update_camera(self, dt):
+        """Choreograph smooth cinematic pan & dolly zoom across every cutscene beat."""
+        target_zoom = 1.0
+        target_x = float(WIDTH // 2)
+        target_y = float(HEIGHT // 2)
+        rate = 2.6
+
+        if self.phase == "STAGGER_WALK":
+            p = min(1.0, self.phase_timer / self.STAGGER_DUR)
+            # Frame left treeline as she emerges, then track smoothly rightward with a slow dolly-in
+            target_zoom = 1.06 + 0.24 * p
+            target_x = max(160.0, min(self.center_x, self.girl_x + 70.0))
+            target_y = self.center_y - 4.0
+            rate = 2.4
+
+        elif self.phase == "COLLAPSE":
+            p = min(1.0, self.phase_timer / self.COLLAPSE_DUR)
+            if p < 0.52:
+                # Hold tight & push gently in as her legs buckle and she falls to the grass
+                sub_p = p / 0.52
+                target_zoom = 1.30 + 0.10 * sub_p
+                target_x = self.center_x
+                target_y = self.center_y + 2.0
+                rate = 2.8
+            else:
+                # Subtle horror widen & glance right to reveal slimes emerging from the forest treeline!
+                sub_p = (p - 0.52) / 0.48
+                target_zoom = 1.40 - 0.28 * sub_p
+                target_x = self.center_x + 72.0 * sub_p
+                target_y = self.center_y + 4.0
+                rate = 2.2
+
+        elif self.phase == "STICK_LEGS":
+            p = min(1.0, self.phase_timer / self.STICK_LEGS_DUR)
+            # Start wide enough to watch right-forest slimes crawl in, then dolly slowly onto her legs
+            target_zoom = 1.12 + 0.26 * p
+            target_x = self.center_x + 56.0 * (1.0 - p) + 16.0 * p
+            target_y = self.center_y + 10.0
+            rate = 2.1
+
+        elif self.phase == "STICK_TORSO":
+            p = min(1.0, self.phase_timer / self.STICK_TORSO_DUR)
+            # Slow oppressive push-in gliding from her legs across her curled torso
+            target_zoom = 1.38 + 0.14 * p
+            target_x = self.center_x + 16.0 * (1.0 - p) + 2.0 * p
+            target_y = self.center_y + 6.0 * (1.0 - p) + 2.0 * p
+            rate = 2.0
+
+        elif self.phase == "STICK_HEAD":
+            p = min(1.0, self.phase_timer / self.STICK_HEAD_DUR)
+            # Claustrophobic close-up on her bowed head & the rising green slime pile
+            target_zoom = 1.52 + 0.14 * p
+            target_x = self.center_x - 10.0 * p
+            target_y = self.center_y - 2.0
+            rate = 2.0
+
+        elif self.phase == "EMERGE":
+            p = min(1.0, self.phase_timer / self.EMERGE_DUR)
+            eased = 1.0 - (1.0 - p) ** 3
+            # Dramatic smooth pull-back to full battleground arena framing as The Merged awakens!
+            target_zoom = 1.66 * (1.0 - eased) + 1.0 * eased
+            target_x = (self.center_x - 10.0) * (1.0 - eased) + (WIDTH * 0.5) * eased
+            target_y = (self.center_y - 2.0) * (1.0 - eased) + (HEIGHT * 0.5) * eased
+            rate = 5.2
+
+        lerp = 1.0 - math.exp(-max(0.0, dt) * rate)
+        self.cam_zoom += (target_zoom - self.cam_zoom) * lerp
+        self.cam_x += (target_x - self.cam_x) * lerp
+        self.cam_y += (target_y - self.cam_y) * lerp
 
     def update(self, dt, shake=None, particles=None, rings=None):
         """Advance slow cinematic cutscene. Returns 'SPAWN_MERGED' on EMERGE, 'DONE' on finish, else None."""
@@ -352,18 +493,23 @@ class Day3VesselCutscene:
         if self.flash_alpha > 0.0:
             self.flash_alpha = max(0.0, self.flash_alpha - dt * 190.0)
 
+        stuck_by_wave = self._advance_started_slimes(dt, particles=particles, shake=shake)
+
         if self.phase == "STAGGER_WALK":
             p = min(1.0, self.phase_timer / self.STAGGER_DUR)
-            # Slow heavy staggered limp curve: slight hesitation dip on every step
-            stagger_p = min(1.0, max(0.0, p - 0.022 * math.sin(p * math.pi * 6.0)))
-            self.girl_x = 140.0 + (self.center_x - 140.0) * stagger_p
-            self.girl_y = self.center_y + abs(math.sin(p * math.pi * 6.0)) * 2.4
+            # Slow heavy staggered limp from inside the left forest (x=12) to the middle of the clearing
+            stagger_p = min(1.0, max(0.0, p - 0.020 * math.sin(p * math.pi * 7.0)))
+            self.girl_x = 12.0 + (self.center_x - 12.0) * stagger_p
+            self.girl_y = self.center_y + abs(math.sin(p * math.pi * 7.0)) * 2.4
             self.vignette_alpha = min(115.0, p * 115.0)
+            if not self._girl_forest_rustled and self.girl_x >= 84.0:
+                self._girl_forest_rustled = True
+                self._spawn_forest_rustle(self.girl_x - 12.0, self.girl_y, particles=particles)
             self._step_sound_cd -= dt
             if self._step_sound_cd <= 0.0:
                 self._step_sound_cd = 0.58
                 audio.play("footstep", volume_scale=0.50)
-                if particles is not None:
+                if particles is not None and self.girl_x >= 72.0:
                     particles.append(
                         Particle(
                             self.girl_x - 8,
@@ -384,7 +530,7 @@ class Day3VesselCutscene:
         elif self.phase == "COLLAPSE":
             p = min(1.0, self.phase_timer / self.COLLAPSE_DUR)
             self.vignette_alpha = 115.0 + p * 25.0
-            if not self._collapse_thud_played and p >= 0.48:
+            if not self._collapse_thud_played and p >= 0.46:
                 self._collapse_thud_played = True
                 audio.play("footstep", volume_scale=0.72)
                 if shake is not None:
@@ -401,11 +547,9 @@ class Day3VesselCutscene:
                                 life_range=(0.26, 0.50),
                             )
                         )
-            # First slimes slowly appear along the distant grass edge as she falls
-            if p >= 0.55:
-                for sl in self.swarm_slimes:
-                    if sl["wave"] == 0:
-                        sl["visible"] = True
+            # Launch Wave 0 right after she falls so they physically emerge from the right forest canopy!
+            if p >= 0.48:
+                self._launch_wave(0)
             if self.phase_timer >= self.COLLAPSE_DUR:
                 self.phase = "STICK_LEGS"
                 self.phase_timer = 0.0
@@ -413,8 +557,11 @@ class Day3VesselCutscene:
         elif self.phase == "STICK_LEGS":
             p = min(1.0, self.phase_timer / self.STICK_LEGS_DUR)
             self.vignette_alpha = 140.0 + p * 20.0
-            any_stuck = self._update_slime_wave(0, travel_dur=1.45, particles=particles, shake=shake)
-            if any_stuck or p >= 0.48:
+            self._launch_wave(0)
+            # Launch Wave 1 midway so top/bottom forest slimes start crawling out of the woods seamlessly
+            if p >= 0.45:
+                self._launch_wave(1)
+            if stuck_by_wave[0] or p >= 0.52:
                 self._set_anim("curled_legs")
             if self.phase_timer >= self.STICK_LEGS_DUR:
                 for sl in self.swarm_slimes:
@@ -426,8 +573,11 @@ class Day3VesselCutscene:
         elif self.phase == "STICK_TORSO":
             p = min(1.0, self.phase_timer / self.STICK_TORSO_DUR)
             self.vignette_alpha = 160.0 + p * 20.0
-            any_stuck = self._update_slime_wave(1, travel_dur=1.48, particles=particles, shake=shake)
-            if any_stuck or p >= 0.42:
+            self._launch_wave(1)
+            # Launch Wave 2 midway so left-forest slimes start creeping out of the western woods
+            if p >= 0.42:
+                self._launch_wave(2)
+            if stuck_by_wave[1] or p >= 0.48:
                 self._set_anim("curled_torso")
             if self.phase_timer >= self.STICK_TORSO_DUR:
                 for sl in self.swarm_slimes:
@@ -439,8 +589,8 @@ class Day3VesselCutscene:
         elif self.phase == "STICK_HEAD":
             p = min(1.0, self.phase_timer / self.STICK_HEAD_DUR)
             self.vignette_alpha = 180.0 + p * 25.0
-            any_stuck = self._update_slime_wave(2, travel_dur=1.55, particles=particles, shake=shake)
-            if any_stuck or p >= 0.36:
+            self._launch_wave(2)
+            if stuck_by_wave[2] or p >= 0.42:
                 self._set_anim("curled_head")
             if self.phase_timer >= self.STICK_HEAD_DUR:
                 for sl in self.swarm_slimes:
@@ -485,6 +635,7 @@ class Day3VesselCutscene:
                                 life_range=(0.35, 0.72),
                             )
                         )
+                self._update_camera(dt)
                 return "SPAWN_MERGED"
 
         elif self.phase == "EMERGE":
@@ -493,9 +644,13 @@ class Day3VesselCutscene:
             if self.phase_timer >= self.EMERGE_DUR:
                 self.phase = "DONE"
                 self.active = False
+                self.cam_zoom = 1.0
+                self.cam_x = float(WIDTH // 2)
+                self.cam_y = float(HEIGHT // 2)
                 audio.set_bgm_duck(1.0)
                 return "DONE"
 
+        self._update_camera(dt)
         return None
 
     def draw_world(self, surface, offset=(0, 0)):
@@ -519,13 +674,13 @@ class Day3VesselCutscene:
                 rect = fr.get_rect(center=(cx, cy))
                 surface.blit(fr, rect)
 
-        # Draw slow creeping slimes approaching & sticking to her legs, torso, and head
+        # Draw slimes emerging physically from beneath the forest canopy and creeping onto her body
         if self.phase in ("COLLAPSE", "STICK_LEGS", "STICK_TORSO", "STICK_HEAD") and _FourthWallAssets.slime_run_frames:
             frames_r = _FourthWallAssets.slime_run_frames
             frames_l = _FourthWallAssets.slime_run_frames_flip
             f_idx = int(self._slime_anim_t * 6.5) % len(frames_r)
             for sl in sorted(self.swarm_slimes, key=lambda item: item["y"]):
-                if not sl["visible"] or sl["absorbed"]:
+                if not sl["started"] or sl["absorbed"]:
                     continue
                 spr = (frames_r if sl["facing_right"] else frames_l)[f_idx]
                 sc = sl["scale"]
@@ -554,9 +709,9 @@ class Day3VesselCutscene:
 
         # Slow cinematic captions matching each stage of the sequence
         captions = {
-            "STAGGER_WALK": "A lone girl staggers slowly into the clearing...",
+            "STAGGER_WALK": "A lone girl staggers slowly out of the woods...",
             "COLLAPSE": "Her strength gives out in the middle of the field...",
-            "STICK_LEGS": "The slimes creep closer... clinging to her legs...",
+            "STICK_LEGS": "Slimes emerge from the forest... clinging to her legs...",
             "STICK_TORSO": "Thick green ooze crawls slowly across her torso...",
             "STICK_HEAD": "It closes over her head... swallowing her whole...",
         }
@@ -568,7 +723,7 @@ class Day3VesselCutscene:
             rim_col = (118, 178, 108) if self.phase.startswith("STICK") else (176, 134, 104)
             draw_ui_badge(screen, bar, label=msg, font=fnt, rim=rim_col, text_col=(244, 232, 214), align="center")
 
-        # Soft emerald-crimson pulse on vessel emergence
+        # Soft emerald pulse on vessel emergence
         if self.flash_alpha > 2.0:
             fl = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
             fl.fill((82, 164, 92, int(min(200, self.flash_alpha))))
@@ -991,6 +1146,10 @@ class Day3EncounterController:
 
     def is_cutscene_active(self):
         return self.cutscene.active
+
+    def get_camera_state(self):
+        """Return (zoom, focus_x, focus_y) driven by the Day 3 cinematic cutscene when active."""
+        return self.cutscene.get_camera_state()
 
     def is_grabbing_screen(self):
         return self.merged is not None and self.merged.is_grabbing_screen()
