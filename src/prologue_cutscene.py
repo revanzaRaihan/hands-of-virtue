@@ -1,5 +1,9 @@
-"""Prologue origin cutscene: Obsidian-and-gold clockwork sequence (12 -> 3 -> 6 -> 9)
-followed by a fullscreen illuminated medieval parchment letter."""
+"""Prologue origin cutscene:
+Act I  — Stationary camera watching a giant Fear & Hunger skin-and-bone clock slowly turn
+         through 12 (Sun) -> 3 (Eclipse) -> 6 (Reaching Hand) -> 9 (Tree), pure visuals & sound.
+Act II — Fullscreen pixel-art parchment letter matching Lady's pre-battle note style, slowly
+         writing out the aftermath before bridging into Day 1.
+"""
 
 import math
 import os
@@ -15,89 +19,53 @@ from fonts import get_font
 from settings import ASSETS_DIR, GOLD_COLOR, HEIGHT, WIDTH
 
 # ---------------------------------------------------------------------------
-# Pure Constants & Clock Geometry (Normalized to Clock Dial Diameter = 1.0)
+# Fear & Hunger Dark-Fantasy Palette & Lady's Note Pixel Ink Palette
 # ---------------------------------------------------------------------------
 
-OBSIDIAN_BG = (8, 7, 11)
-GOLD_BRIGHT = (247, 215, 116)
-GOLD_MID = (201, 151, 59)
-GOLD_BRONZE = (122, 85, 32)
-ECLIPSE_EMBER = (184, 59, 40)
+INK_BG = (8, 5, 7)
+BRUISE_TINT = (42, 16, 26)
+EMBER_GOLD = (242, 194, 116)
+EMBER_HALO = (176, 98, 46)
+BONE_LIGHT = (216, 196, 154)
 
-PARCHMENT_INK = (38, 24, 15)
-PARCHMENT_INK_MUTED = (106, 74, 46)
-PARCHMENT_CRIMSON = (132, 36, 28)
+# Exact ink palette from src/intro.py (Lady's pre-battle note)
+NOTE_INK_DARK = (42, 26, 18)
+NOTE_INK_MID = (72, 46, 30)
+NOTE_INK_SOFT = (112, 78, 52)
+NOTE_INK_CRIMSON = (148, 36, 28)
+NOTE_RULE_COL = (158, 126, 86)
 
-# Matches the exact geometry baked into assets/prologue_clock_dial.png (2400px master)
-DIAL_BASE_DIAMETER = 640.0
-MEDALLION_ORBIT_NORM = 610.0 / 2400.0   # 0.254167 of dial diameter
-MEDALLION_DIAM_NORM = 516.0 / 2400.0    # 0.215 of dial diameter
-
-CLOCK_HOURS = [
-    {
-        "id": "sun",
-        "hour": 12,
-        "angle_deg": 0.0,
-        "pos": (0.0, -MEDALLION_ORBIT_NORM),
-        "image": "prologue_medallion_sun.png",
-        "glow_rgb": (250, 214, 114),
-        "mote_rgb": (250, 220, 130),
-    },
-    {
-        "id": "eclipse",
-        "hour": 3,
-        "angle_deg": 90.0,
-        "pos": (MEDALLION_ORBIT_NORM, 0.0),
-        "image": "prologue_medallion_eclipse.png",
-        "glow_rgb": (212, 92, 46),
-        "mote_rgb": (216, 118, 62),
-    },
-    {
-        "id": "hand",
-        "hour": 6,
-        "angle_deg": 180.0,
-        "pos": (0.0, MEDALLION_ORBIT_NORM),
-        "image": "prologue_medallion_hand.png",
-        "glow_rgb": (232, 186, 94),
-        "mote_rgb": (244, 206, 114),
-    },
-    {
-        "id": "tree",
-        "hour": 9,
-        "angle_deg": 270.0,
-        "pos": (-MEDALLION_ORBIT_NORM, 0.0),
-        "image": "prologue_medallion_tree.png",
-        "glow_rgb": (246, 212, 118),
-        "mote_rgb": (252, 224, 134),
-    },
+PROLOGUE_ASSETS = [
+    "prologue_flesh_clock.png",
+    "prologue_bone_pointer.png",
+    "prologue_letter_parchment.png",
 ]
 
-CLOCK_ASSETS = [
-    "prologue_clock_dial.png",
-    "prologue_medallion_sun.png",
-    "prologue_medallion_eclipse.png",
-    "prologue_medallion_hand.png",
-    "prologue_medallion_tree.png",
-    "prologue_parchment.png",
-]
+# Stationary camera coordinates for the monumental turning clock wheel (960x960)
+WHEEL_CENTER_X = WIDTH // 2
+WHEEL_CENTER_Y = 588
+ZENITH_MEDALLION_Y = 304  # Top cardinal medallion sits right here (588 - 284 = 304)
+POINTER_TOP_Y = 26
 
-# Ordered Act I timeline (pure visuals + sound, zero text)
+# Slow, deliberate Act I timeline — pure visuals and sound, zero text.
+# Wheel rotates counter-clockwise (0 -> 90 -> 180 -> 270 deg) so 12 -> 3 -> 6 -> 9
+# each turn slowly UP to the stationary top zenith upright.
 CLOCK_PHASES = [
-    ("CLOCK_FADE_IN", 2.0),
-    ("HOUR_12_SUN", 3.1),
-    ("WARP_12_TO_3", 2.1),
-    ("HOUR_3_ECLIPSE", 3.1),
-    ("SWEEP_3_TO_6", 1.55),
-    ("HOUR_6_HAND", 3.1),
-    ("SWEEP_6_TO_9", 1.55),
-    ("HOUR_9_TREE", 3.1),
-    ("CLOCK_TO_LETTER", 1.85),
+    ("CLOCK_FADE_IN", 3.2),
+    ("HOUR_12_SUN", 3.8),
+    ("TURN_12_TO_3", 4.2),
+    ("HOUR_3_ECLIPSE", 3.8),
+    ("TURN_3_TO_6", 4.0),
+    ("HOUR_6_HAND", 3.8),
+    ("TURN_6_TO_9", 4.0),
+    ("HOUR_9_TREE", 3.8),
+    ("CLOCK_TO_LETTER", 2.4),
 ]
 
 CLOCK_PHASE_DURATIONS = dict(CLOCK_PHASES)
 CLOCK_PHASE_NAMES = [name for name, _ in CLOCK_PHASES]
 
-# Act II Illuminated Medieval Letter
+# Act II Pixel-Art Letter Stanzas (Lady's Note style)
 LETTER_DROP_CAP = "A"
 LETTER_STANZAS = [
     (
@@ -126,7 +94,7 @@ LETTER_STANZAS = [
 
 
 # ---------------------------------------------------------------------------
-# Pure Math & Layout Helpers (Decoupled for Deterministic Unit Testing)
+# Pure Kinematics & Pixel-Letter Layout Helpers (Decoupled for Unit Testing)
 # ---------------------------------------------------------------------------
 
 def clamp01(value):
@@ -145,146 +113,104 @@ def ease_out_cubic(t):
     return 1.0 - (1.0 - t) ** 3
 
 
-def ease_out_back_subtle(t, overshoot=0.9):
-    """Smooth settle with subtle mechanical clock-hand lock overshoot."""
+def ease_heavy_wheel(t):
+    """Slow, weighty mechanical wheel turn with subtle heavy gear settle at the end."""
     t = clamp01(t)
-    c1 = overshoot
-    c3 = c1 + 1.0
-    return 1.0 + c3 * ((t - 1.0) ** 3) + c1 * ((t - 1.0) ** 2)
+    # Slow acceleration out of stillness, deliberate heavy crawl, firm mechanical lock
+    s = ease_in_out_cubic(t)
+    # Tiny micro-cog resistance ripple while turning
+    cog = math.sin(t * math.pi * 6.0) * 0.008 * math.sin(t * math.pi)
+    return clamp01(s + cog)
 
 
-def compute_clock_state(phase_name, progress):
-    """Compute clock hand angle (deg), virtual camera (x, y, zoom), active hour index,
-    and eclipse warp intensity [0..1] for any Act I phase and normalized progress [0..1]."""
+def compute_turning_clock_state(phase_name, progress):
+    """Compute wheel rotation angle (deg CCW), active hour index (0=12, 1=3, 2=6, 3=9),
+    eclipse warp strength [0..1], and zenith spotlight glow [0..1] for a stationary camera."""
     p = clamp01(progress)
-    h12 = CLOCK_HOURS[0]["pos"]
-    h3 = CLOCK_HOURS[1]["pos"]
-    h6 = CLOCK_HOURS[2]["pos"]
-    h9 = CLOCK_HOURS[3]["pos"]
-
-    zoom_focus = 2.24
 
     if phase_name == "CLOCK_FADE_IN":
         e = ease_out_cubic(p)
         return {
-            "hand_deg": 0.0,
-            "cam_x": 0.0,
-            "cam_y": 0.0,
-            "zoom": 0.96 + 0.08 * e,
-            "active_hour": -1,
+            "wheel_deg": 0.0,
+            "active_hour": 0,
+            "turning": False,
             "warp": 0.0,
-            "glow_strength": 0.25 * e,
+            "spotlight": 0.30 + 0.55 * e,
         }
 
     if phase_name == "HOUR_12_SUN":
-        # Glide cleanly from full clock into XII Sun medallion during first 45% of phase
-        g = ease_in_out_cubic(min(1.0, p / 0.45))
-        drift = math.sin(p * math.pi) * 0.05
         return {
-            "hand_deg": 0.0,
-            "cam_x": h12[0] * g,
-            "cam_y": h12[1] * g,
-            "zoom": 1.04 + (zoom_focus - 1.04) * g + drift,
+            "wheel_deg": 0.0,
             "active_hour": 0,
+            "turning": False,
             "warp": 0.0,
-            "glow_strength": 0.45 + 0.55 * g,
+            "spotlight": 0.85 + 0.15 * math.sin(p * math.pi),
         }
 
-    if phase_name == "WARP_12_TO_3":
-        # Dramatic clockwise sweep 0 -> 90 deg with dip-out arc and eclipse shadow warp
-        e_cam = ease_in_out_cubic(p)
-        e_hand = ease_out_back_subtle(p, overshoot=0.65)
-        hand_deg = 90.0 * e_hand
-        # Mid-arc pullback lets the player see the clock sweeping across the quadrant
-        arc_dip = math.sin(p * math.pi)
-        cam_x = h12[0] + (h3[0] - h12[0]) * e_cam
-        cam_y = h12[1] + (h3[1] - h12[1]) * e_cam
-        zoom = zoom_focus - 0.68 * arc_dip
-        warp = math.sin(p * math.pi) ** 0.85
+    if phase_name == "TURN_12_TO_3":
+        e = ease_heavy_wheel(p)
         return {
-            "hand_deg": hand_deg,
-            "cam_x": cam_x,
-            "cam_y": cam_y,
-            "zoom": zoom,
+            "wheel_deg": 90.0 * e,
             "active_hour": 0 if p < 0.52 else 1,
-            "warp": warp,
-            "glow_strength": 0.55 + 0.45 * abs(p - 0.5) * 2.0,
+            "turning": True,
+            "warp": math.sin(p * math.pi) ** 0.85,
+            "spotlight": 0.55 + 0.35 * abs(p - 0.5) * 2.0,
         }
 
     if phase_name == "HOUR_3_ECLIPSE":
-        drift = math.sin(p * math.pi) * 0.06
         return {
-            "hand_deg": 90.0,
-            "cam_x": h3[0],
-            "cam_y": h3[1],
-            "zoom": zoom_focus + drift,
+            "wheel_deg": 90.0,
             "active_hour": 1,
+            "turning": False,
             "warp": max(0.0, 0.35 * (1.0 - p * 1.4)),
-            "glow_strength": 0.90 + 0.10 * math.sin(p * math.tau * 1.5),
+            "spotlight": 0.90 + 0.10 * math.sin(p * math.tau * 1.2),
         }
 
-    if phase_name == "SWEEP_3_TO_6":
-        e_cam = ease_in_out_cubic(p)
-        e_hand = ease_out_back_subtle(p, overshoot=0.55)
-        arc_dip = math.sin(p * math.pi)
+    if phase_name == "TURN_3_TO_6":
+        e = ease_heavy_wheel(p)
         return {
-            "hand_deg": 90.0 + 90.0 * e_hand,
-            "cam_x": h3[0] + (h6[0] - h3[0]) * e_cam,
-            "cam_y": h3[1] + (h6[1] - h3[1]) * e_cam,
-            "zoom": zoom_focus - 0.66 * arc_dip,
+            "wheel_deg": 90.0 + 90.0 * e,
             "active_hour": 1 if p < 0.5 else 2,
+            "turning": True,
             "warp": 0.0,
-            "glow_strength": 0.50 + 0.40 * abs(p - 0.5) * 2.0,
+            "spotlight": 0.55 + 0.30 * abs(p - 0.5) * 2.0,
         }
 
     if phase_name == "HOUR_6_HAND":
-        drift = math.sin(p * math.pi) * 0.05
         return {
-            "hand_deg": 180.0,
-            "cam_x": h6[0],
-            "cam_y": h6[1],
-            "zoom": zoom_focus + drift,
+            "wheel_deg": 180.0,
             "active_hour": 2,
+            "turning": False,
             "warp": 0.0,
-            "glow_strength": 0.85 + 0.15 * math.sin(p * math.pi),
+            "spotlight": 0.86 + 0.14 * math.sin(p * math.pi),
         }
 
-    if phase_name == "SWEEP_6_TO_9":
-        e_cam = ease_in_out_cubic(p)
-        e_hand = ease_out_back_subtle(p, overshoot=0.55)
-        arc_dip = math.sin(p * math.pi)
+    if phase_name == "TURN_6_TO_9":
+        e = ease_heavy_wheel(p)
         return {
-            "hand_deg": 180.0 + 90.0 * e_hand,
-            "cam_x": h6[0] + (h9[0] - h6[0]) * e_cam,
-            "cam_y": h6[1] + (h9[1] - h6[1]) * e_cam,
-            "zoom": zoom_focus - 0.66 * arc_dip,
+            "wheel_deg": 180.0 + 90.0 * e,
             "active_hour": 2 if p < 0.5 else 3,
+            "turning": True,
             "warp": 0.0,
-            "glow_strength": 0.50 + 0.40 * abs(p - 0.5) * 2.0,
+            "spotlight": 0.55 + 0.30 * abs(p - 0.5) * 2.0,
         }
 
     if phase_name == "HOUR_9_TREE":
-        drift = math.sin(p * math.pi) * 0.06
         return {
-            "hand_deg": 270.0,
-            "cam_x": h9[0],
-            "cam_y": h9[1],
-            "zoom": zoom_focus + drift,
+            "wheel_deg": 270.0,
             "active_hour": 3,
+            "turning": False,
             "warp": 0.0,
-            "glow_strength": 0.88 + 0.12 * math.sin(p * math.pi),
+            "spotlight": 0.88 + 0.12 * math.sin(p * math.pi),
         }
 
-    # CLOCK_TO_LETTER: pull back gently from IX Tree toward full clock before golden dissolve
-    e = ease_in_out_cubic(p)
+    # CLOCK_TO_LETTER: wheel rests at IX Tree as darkness softly closes before the pixel letter
     return {
-        "hand_deg": 270.0,
-        "cam_x": h9[0] * (1.0 - e),
-        "cam_y": h9[1] * (1.0 - e),
-        "zoom": zoom_focus + (1.06 - zoom_focus) * e,
+        "wheel_deg": 270.0,
         "active_hour": 3,
+        "turning": False,
         "warp": 0.0,
-        "glow_strength": max(0.2, 1.0 - 0.6 * e),
+        "spotlight": max(0.0, 0.88 * (1.0 - ease_in_out_cubic(p))),
     }
 
 
@@ -295,18 +221,11 @@ def layout_dropcap_paragraphs(
     indent_x,
     dropcap_lines=3,
     line_height=34,
-    stanza_gap=18,
-    divider_height=26,
+    stanza_gap=16,
+    divider_height=24,
 ):
-    """Wrap medieval letter stanzas so the opening lines indent neatly beside the
-    illuminated drop-cap, then flow across the full parchment writing field.
-
-    Returns (items, total_chars, total_height) where each item is a dict:
-      - kind: 'text' | 'emphasis' | 'divider'
-      - x, y: pixel offsets relative to the writing block origin
-      - text: line string
-      - char_start, char_end: cumulative character indices for slow ink reveal
-    """
+    """Wrap pixel-letter stanzas so opening lines indent neatly beside the pixel drop-cap,
+    then flow across the full parchment width."""
     items = []
     cur_y = 0
     char_cursor = 0
@@ -326,7 +245,7 @@ def layout_dropcap_paragraphs(
             continue
 
         if kind == "emphasis":
-            cur_y += 6
+            cur_y += 26
             items.append({
                 "kind": "emphasis",
                 "x": 0,
@@ -339,7 +258,6 @@ def layout_dropcap_paragraphs(
             cur_y += line_height + 6
             continue
 
-        # Body paragraph wrapping with drop-cap indentation on the first `dropcap_lines` lines
         words = raw_text.split(" ")
         cur_line = ""
         first_para = (idx == 0)
@@ -380,27 +298,10 @@ def layout_dropcap_paragraphs(
             cur_y += line_height
             body_line_count += 1
 
-        # Add breathing space before next non-divider stanza
         if idx + 1 < len(stanzas) and stanzas[idx + 1][0] != "divider":
             cur_y += stanza_gap
 
     return items, char_cursor, cur_y
-
-
-def _load_medieval_font(size, bold=False, italic=False, display=False):
-    """Select an authentic serif/editorial font for the illuminated medieval letter."""
-    if pygame is None:
-        return None
-    preferred = (
-        ("notoserifdisplay", "georgia", "garamond", "palatinolinotype", "notoserif", "freeserif", "dejavuserif")
-        if display
-        else ("notoserif", "georgia", "garamond", "palatinolinotype", "freeserif", "liberationserif", "dejavuserif")
-    )
-    available = set(pygame.font.get_fonts())
-    for name in preferred:
-        if name in available:
-            return pygame.font.SysFont(name, size, bold=bold, italic=italic)
-    return get_font(size, bold=bold)
 
 
 # ---------------------------------------------------------------------------
@@ -408,9 +309,9 @@ def _load_medieval_font(size, bold=False, italic=False, display=False):
 # ---------------------------------------------------------------------------
 
 class PrologueCutscene:
-    """Two-act origin prologue:
-    Act I  — Wordless obsidian-and-molten-gold clock sequence (12 Sun -> 3 Eclipse -> 6 Hand -> 9 Tree).
-    Act II — Fullscreen illuminated medieval parchment letter with ornate drop-cap and slow ink reveal."""
+    """Two-act dark-fantasy prologue:
+    Act I  — Stationary camera, slow turning Fear & Hunger skin-and-bone clock (12->3->6->9).
+    Act II — Fullscreen Lady's-note style pixel parchment with slow pixel-ink writing."""
 
     def __init__(self, headless=False):
         self.headless = headless
@@ -418,60 +319,53 @@ class PrologueCutscene:
         self.state = "CLOCK_FADE_IN"
         self.state_timer = 0.0
 
-        # Exposed fade alpha for main.py cursor visibility check
         self.fade_alpha = 255.0
-        self.gold_veil_alpha = 0.0
         self.flash_alpha = 0.0
-        self.flash_color = GOLD_BRIGHT
+        self.flash_color = EMBER_GOLD
         self.shake_timer = 0.0
         self.shake_strength = 0.0
         self._tick_accum = 0.0
 
-        # Act II letter progress
+        # Act II pixel letter state
         self.shown_chars = 0.0
-        self.letter_write_speed = 26.0
+        self.letter_write_speed = 23.0  # Slow, contemplative medieval writing
         self.letter_total_chars = 1
         self.letter_items = []
         self._last_quill_char = 0
-        self.seal_anim = 0.0
-        self.seal_stamped = False
+        self.letter_slide_t = 0.0
 
-        # Skip button (quiet, unobtrusive top-right badge)
         self.skip_rect = pygame.Rect(WIDTH - 134, 16, 118, 32) if pygame is not None else None
         self.skip_hovered = False
         self._prev_skip_hovered = False
 
-        # Atmospheric floating gold dust / ember motes
-        rng = random.Random(12369)
+        # Sparse drifting ash/ember motes matching Fear & Hunger dread atmosphere
+        rng = random.Random(6661)
         self.motes = [
             {
                 "x": rng.uniform(0, WIDTH),
                 "y": rng.uniform(0, HEIGHT),
-                "vx": rng.uniform(-9.0, 9.0),
-                "vy": rng.uniform(12.0, 34.0),
+                "vx": rng.uniform(-7.0, 7.0),
+                "vy": rng.uniform(10.0, 26.0),
                 "size": rng.choice([2, 2, 3, 4]),
                 "phase": rng.uniform(0.0, math.tau),
             }
-            for _ in range(42)
+            for _ in range(36)
         ]
 
-        # Graphics assets
-        self.clock_dial = None
-        self.medallions = {}
-        self.parchment_bg = None
-        self.glow_gold = None
+        self.clock_wheel = None
+        self.bone_pointer = None
+        self.parchment_surf = None
         self.glow_ember = None
+        self.glow_bruise = None
         self.eclipse_shadow = None
         self.vignette = None
-        self.hand_icon_small = None
 
+        self.header_font = None
         self.dropcap_font = None
-        self.letter_font = None
+        self.body_font = None
         self.emphasis_font = None
-        self.prompt_font = None
         self.small_font = None
 
-        # Precompute headless-safe letter layout (updated with real font metrics when graphics enabled)
         self._build_letter_layout()
 
         if not headless and pygame is not None:
@@ -479,58 +373,52 @@ class PrologueCutscene:
             self._build_letter_layout()
 
     def _load_assets(self):
-        dial_path = os.path.join(ASSETS_DIR, "prologue_clock_dial.png")
-        self.clock_dial = pygame.image.load(dial_path).convert_alpha()
+        self.clock_wheel = pygame.image.load(
+            os.path.join(ASSETS_DIR, "prologue_flesh_clock.png")
+        ).convert_alpha()
+        self.bone_pointer = pygame.image.load(
+            os.path.join(ASSETS_DIR, "prologue_bone_pointer.png")
+        ).convert_alpha()
+        self.parchment_surf = pygame.image.load(
+            os.path.join(ASSETS_DIR, "prologue_letter_parchment.png")
+        ).convert_alpha()
 
-        for hour in CLOCK_HOURS:
-            mpath = os.path.join(ASSETS_DIR, hour["image"])
-            self.medallions[hour["id"]] = pygame.image.load(mpath).convert_alpha()
-
-        ppath = os.path.join(ASSETS_DIR, "prologue_parchment.png")
-        parch = pygame.image.load(ppath).convert()
-        if parch.get_size() != (WIDTH, HEIGHT):
-            parch = pygame.transform.smoothscale(parch, (WIDTH, HEIGHT))
-        self.parchment_bg = parch
-
-        # Small open-hand silhouette for the crimson wax seal emblem
-        hand_path = os.path.join(ASSETS_DIR, "hand_sprite.png")
-        if os.path.exists(hand_path):
-            hs = pygame.image.load(hand_path).convert_alpha()
-            self.hand_icon_small = pygame.transform.smoothscale(hs, (24, 24))
-
-        self.glow_gold = self._build_radial_glow(360, (248, 212, 112), max_alpha=68)
-        self.glow_ember = self._build_radial_glow(360, (214, 82, 42), max_alpha=74)
-        self.eclipse_shadow = self._build_radial_glow(420, (6, 4, 8), max_alpha=210)
+        self.glow_ember = self._build_radial_glow(380, (218, 148, 72), max_alpha=68)
+        self.glow_bruise = self._build_radial_glow(420, (142, 42, 34), max_alpha=76)
+        self.eclipse_shadow = self._build_radial_glow(460, (8, 5, 7), max_alpha=220)
         self.vignette = self._build_vignette()
 
-        self.dropcap_font = _load_medieval_font(62, bold=True, display=True)
-        self.letter_font = _load_medieval_font(22, bold=False, italic=False)
-        self.emphasis_font = _load_medieval_font(25, bold=True, italic=True)
-        self.prompt_font = _load_medieval_font(16, bold=False, italic=True)
-        self.small_font = get_font(12, bold=True)
+        # Exact pixel fonts matching Lady's pre-battle note (src/intro.py)
+        self.header_font = get_font(22, bold=True)
+        self.dropcap_font = get_font(42, bold=True)
+        self.body_font = get_font(21, bold=False)
+        self.emphasis_font = get_font(25, bold=True)
+        self.small_font = get_font(13, bold=True)
 
     def _build_letter_layout(self):
-        # Inner parchment writing area inside assets/prologue_parchment.png borders
-        self.letter_origin_x = 186
-        self.letter_origin_y = 148
-        self.letter_width = 908
-        self.dropcap_size = 86
-        self.dropcap_gap = 15
+        # Parchment sprite is 1216x672 centered on 1280x720 -> top-left at (32, 24)
+        self.parch_x = (WIDTH - 1216) // 2
+        self.parch_y = (HEIGHT - 672) // 2
+        self.letter_origin_x = self.parch_x + 92
+        self.letter_origin_y = self.parch_y + 148
+        self.letter_width = 1032
+        self.dropcap_size = 64
+        self.dropcap_gap = 16
 
-        if self.letter_font is not None:
-            measure = lambda s: self.letter_font.size(s)[0]
+        if self.body_font is not None:
+            measure = lambda s: self.body_font.size(s)[0]
         else:
-            measure = lambda s: len(s) * 11
+            measure = lambda s: len(s) * 12
 
         self.letter_items, self.letter_total_chars, self.letter_total_h = layout_dropcap_paragraphs(
             LETTER_STANZAS,
             measure_fn=measure,
             full_width=self.letter_width,
             indent_x=self.dropcap_size + self.dropcap_gap,
-            dropcap_lines=3,
-            line_height=33,
-            stanza_gap=16,
-            divider_height=26,
+            dropcap_lines=2,
+            line_height=36,
+            stanza_gap=18,
+            divider_height=30,
         )
 
     def _build_radial_glow(self, size, rgb, max_alpha=64):
@@ -541,20 +429,20 @@ class PrologueCutscene:
             for x in range(sz):
                 d = math.hypot(x - c, y - c) / c
                 if d < 1.0:
-                    a = int(((1.0 - d) ** 2.15) * max_alpha)
+                    a = int(((1.0 - d) ** 2.1) * max_alpha)
                     surf.set_at((x, y), (*rgb, a))
         return pygame.transform.smoothscale(surf, (size, size))
 
     def _build_vignette(self):
         vw, vh = 160, 90
         surf = pygame.Surface((vw, vh), pygame.SRCALPHA)
-        cx, cy = vw * 0.5, vh * 0.5
+        cx, cy = vw * 0.5, vh * 0.44
         for y in range(vh):
             for x in range(vw):
-                d = math.hypot((x - cx) / (vw * 0.52), (y - cy) / (vh * 0.54))
-                if d > 0.42:
-                    a = min(215, int(((d - 0.42) / 0.72) ** 1.65 * 215))
-                    surf.set_at((x, y), (6, 5, 8, a))
+                d = math.hypot((x - cx) / (vw * 0.52), (y - cy) / (vh * 0.56))
+                if d > 0.36:
+                    a = min(230, int(((d - 0.36) / 0.72) ** 1.55 * 230))
+                    surf.set_at((x, y), (8, 5, 7, a))
         return pygame.transform.smoothscale(surf, (WIDTH, HEIGHT))
 
     def start(self):
@@ -562,7 +450,6 @@ class PrologueCutscene:
         self.state = "CLOCK_FADE_IN"
         self.state_timer = 0.0
         self.fade_alpha = 255.0
-        self.gold_veil_alpha = 0.0
         self.flash_alpha = 0.0
         self.shake_timer = 0.0
         self.shake_strength = 0.0
@@ -570,14 +457,13 @@ class PrologueCutscene:
 
         self.shown_chars = 0.0
         self._last_quill_char = 0
-        self.seal_anim = 0.0
-        self.seal_stamped = False
+        self.letter_slide_t = 0.0
         self.skip_hovered = False
         self._prev_skip_hovered = False
 
-        audio.set_bgm_duck(0.80)
-        audio.play_bgm("gameover", fade_sec=1.4)
-        audio.play("timer_tick", volume_scale=0.55)
+        audio.set_bgm_duck(0.82)
+        audio.play_bgm("gameover", fade_sec=1.6)
+        audio.play("timer_tick", volume_scale=0.50)
 
     def _enter_clock_phase(self, phase_name):
         self.state = phase_name
@@ -585,43 +471,41 @@ class PrologueCutscene:
         self._tick_accum = 0.0
 
         if phase_name == "HOUR_12_SUN":
-            audio.play("dawn_chime", volume_scale=0.68)
-        elif phase_name == "WARP_12_TO_3":
-            audio.play("timer_tick", volume_scale=0.80)
-        elif phase_name == "HOUR_3_ECLIPSE":
-            self.flash_color = (212, 72, 36)
-            self.flash_alpha = 155.0
-            self.shake_strength = 9.0
-            self.shake_timer = 0.48
-            audio.play("day_end_bell", volume_scale=0.92)
-            audio.play("bill_failed", volume_scale=0.52)
-        elif phase_name == "SWEEP_3_TO_6":
+            audio.play("dawn_chime", volume_scale=0.62)
+        elif phase_name == "TURN_12_TO_3":
             audio.play("timer_tick", volume_scale=0.72)
-        elif phase_name == "HOUR_6_HAND":
-            self.flash_color = GOLD_MID
-            self.flash_alpha = 65.0
-            audio.play("timer_urgent", volume_scale=0.50)
-        elif phase_name == "SWEEP_6_TO_9":
+        elif phase_name == "HOUR_3_ECLIPSE":
+            self.flash_color = (168, 48, 34)
+            self.flash_alpha = 140.0
+            self.shake_strength = 8.0
+            self.shake_timer = 0.52
+            audio.play("day_end_bell", volume_scale=0.92)
+            audio.play("bill_failed", volume_scale=0.55)
+        elif phase_name == "TURN_3_TO_6":
             audio.play("timer_tick", volume_scale=0.68)
+        elif phase_name == "HOUR_6_HAND":
+            self.flash_color = (146, 104, 68)
+            self.flash_alpha = 55.0
+            audio.play("timer_urgent", volume_scale=0.48)
+        elif phase_name == "TURN_6_TO_9":
+            audio.play("timer_tick", volume_scale=0.64)
         elif phase_name == "HOUR_9_TREE":
-            self.flash_color = GOLD_BRIGHT
-            self.flash_alpha = 95.0
-            audio.play("dawn_chime", volume_scale=0.82)
-            audio.play("upgrade_keystone", volume_scale=0.45)
+            self.flash_color = EMBER_GOLD
+            self.flash_alpha = 80.0
+            audio.play("dawn_chime", volume_scale=0.76)
+            audio.play("upgrade_keystone", volume_scale=0.40)
         elif phase_name == "CLOCK_TO_LETTER":
-            audio.play("paper_slide", volume_scale=0.62)
+            audio.play("paper_slide", volume_scale=0.58)
 
     def _enter_letter_act(self):
         self.state = "LETTER_FADE_IN"
         self.state_timer = 0.0
-        self.fade_alpha = 0.0
-        self.gold_veil_alpha = 255.0
+        self.fade_alpha = 255.0
+        self.letter_slide_t = 0.0
         self.shown_chars = 0.0
         self._last_quill_char = 0
-        self.seal_anim = 0.0
-        self.seal_stamped = False
-        audio.play("page_flip", volume_scale=0.72)
-        audio.set_bgm_duck(0.68)
+        audio.play("page_flip", volume_scale=0.74)
+        audio.set_bgm_duck(0.66)
         audio.play_bgm("guild", fade_sec=1.5)
 
     def request_skip(self):
@@ -633,30 +517,18 @@ class PrologueCutscene:
         audio.stop_bgm(fade_sec=0.45)
 
     def advance(self):
-        """Gently step forward on click / Space / Enter without interrupting pacing unfairly."""
         if self.state in CLOCK_PHASE_DURATIONS:
-            # Jump cleanly to the next cardinal milestone (or into Act II letter from Hour IX)
-            next_targets = {
-                "CLOCK_FADE_IN": "HOUR_12_SUN",
-                "HOUR_12_SUN": "WARP_12_TO_3",
-                "WARP_12_TO_3": "HOUR_3_ECLIPSE",
-                "HOUR_3_ECLIPSE": "SWEEP_3_TO_6",
-                "SWEEP_3_TO_6": "HOUR_6_HAND",
-                "HOUR_6_HAND": "SWEEP_6_TO_9",
-                "SWEEP_6_TO_9": "HOUR_9_TREE",
-                "HOUR_9_TREE": "CLOCK_TO_LETTER",
-                "CLOCK_TO_LETTER": "LETTER",
-            }
-            nxt = next_targets.get(self.state, "LETTER")
+            idx = CLOCK_PHASE_NAMES.index(self.state)
             self.fade_alpha = 0.0
-            if nxt == "LETTER":
-                self._enter_letter_act()
+            if idx + 1 < len(CLOCK_PHASE_NAMES):
+                self._enter_clock_phase(CLOCK_PHASE_NAMES[idx + 1])
             else:
-                self._enter_clock_phase(nxt)
+                self._enter_letter_act()
             return "CLICK"
 
         if self.state == "LETTER_FADE_IN":
-            self.gold_veil_alpha = 0.0
+            self.fade_alpha = 0.0
+            self.letter_slide_t = 1.0
             self.state = "LETTER_WRITING"
             self.state_timer = 0.0
             return "CLICK"
@@ -665,16 +537,13 @@ class PrologueCutscene:
             self.shown_chars = float(self.letter_total_chars)
             self.state = "LETTER_READY"
             self.state_timer = 0.0
-            if not self.seal_stamped:
-                self.seal_stamped = True
-                self.seal_anim = 0.0
-                audio.play("paper_grip", volume_scale=0.75)
+            audio.play("paper_grip", volume_scale=0.72)
             return "CLICK"
 
         if self.state == "LETTER_READY":
             self.state = "FADE_TO_GAME"
             self.state_timer = 0.0
-            audio.play("dawn_chime", volume_scale=0.78)
+            audio.play("paper_dismiss", volume_scale=0.76)
             audio.stop_bgm(fade_sec=0.55)
             return "CLICK"
 
@@ -705,18 +574,17 @@ class PrologueCutscene:
         self.state_timer += dt_c
 
         if self.flash_alpha > 0.0:
-            self.flash_alpha = max(0.0, self.flash_alpha - dt_c * 290.0)
+            self.flash_alpha = max(0.0, self.flash_alpha - dt_c * 240.0)
         if self.shake_timer > 0.0:
             self.shake_timer = max(0.0, self.shake_timer - dt_c)
 
-        # Drift atmospheric golden motes
-        upward_boost = 1.45 if self.state in ("HOUR_6_HAND", "HOUR_9_TREE", "CLOCK_TO_LETTER") else 1.0
+        upward_boost = 1.35 if self.state in ("HOUR_6_HAND", "HOUR_9_TREE") else 1.0
         for m in self.motes:
             m["y"] -= m["vy"] * upward_boost * dt_c
-            m["x"] += (m["vx"] + math.sin(self.time * 1.3 + m["phase"]) * 8.0) * dt_c
+            m["x"] += (m["vx"] + math.sin(self.time * 1.1 + m["phase"]) * 6.0) * dt_c
             if m["y"] < -10:
                 m["y"] = HEIGHT + 10
-                m["x"] = (m["x"] + 113.0) % WIDTH
+                m["x"] = (m["x"] + 109.0) % WIDTH
 
         if mouse_pos is not None and self.skip_rect is not None and self.state != "FADE_TO_GAME":
             self.skip_hovered = self.skip_rect.collidepoint(mouse_pos)
@@ -727,7 +595,7 @@ class PrologueCutscene:
             self.skip_hovered = False
             self._prev_skip_hovered = False
 
-        # --- Act I: Clockwork Sequence ---
+        # --- Act I: Stationary Camera, Slow Turning Skin-Horror Clock ---
         if self.state in CLOCK_PHASE_DURATIONS:
             dur = CLOCK_PHASE_DURATIONS[self.state]
             progress = clamp01(self.state_timer / dur)
@@ -735,25 +603,20 @@ class PrologueCutscene:
             if self.state == "CLOCK_FADE_IN":
                 self.fade_alpha = 255.0 * (1.0 - ease_out_cubic(progress))
                 self._tick_accum += dt_c
-                if self._tick_accum >= 0.85:
-                    self._tick_accum -= 0.85
-                    audio.play("timer_tick", volume_scale=0.38)
+                if self._tick_accum >= 1.1:
+                    self._tick_accum -= 1.1
+                    audio.play("timer_tick", volume_scale=0.35)
+            elif self.state == "CLOCK_TO_LETTER":
+                self.fade_alpha = 255.0 * ease_in_out_cubic(progress)
             else:
                 self.fade_alpha = 0.0
 
-            if self.state in ("WARP_12_TO_3", "SWEEP_3_TO_6", "SWEEP_6_TO_9"):
+            # Slow, heavy mechanical cog clicks while the giant flesh wheel grinds
+            if self.state in ("TURN_12_TO_3", "TURN_3_TO_6", "TURN_6_TO_9"):
                 self._tick_accum += dt_c
-                interval = 0.38 if self.state == "WARP_12_TO_3" else 0.45
-                if self._tick_accum >= interval and progress < 0.88:
-                    self._tick_accum -= interval
-                    audio.play("timer_tick", volume_scale=0.45)
-
-            if self.state == "CLOCK_TO_LETTER":
-                # Luminous antique-gold dissolve into the parchment
-                veil_p = clamp01((progress - 0.35) / 0.65)
-                self.gold_veil_alpha = 255.0 * ease_in_out_cubic(veil_p)
-            else:
-                self.gold_veil_alpha = 0.0
+                if self._tick_accum >= 0.68 and progress < 0.90:
+                    self._tick_accum -= 0.68
+                    audio.play("timer_tick", volume_scale=0.48)
 
             if self.state_timer >= dur:
                 idx = CLOCK_PHASE_NAMES.index(self.state)
@@ -762,40 +625,36 @@ class PrologueCutscene:
                 else:
                     self._enter_letter_act()
 
-        # --- Act II: Fullscreen Illuminated Medieval Letter ---
+        # --- Act II: Fullscreen Pixel-Art Parchment Letter (Lady's Note Style) ---
         elif self.state == "LETTER_FADE_IN":
-            self.fade_alpha = 0.0
-            self.gold_veil_alpha = max(0.0, self.gold_veil_alpha - dt_c * 240.0)
-            if self.gold_veil_alpha <= 0.0 and self.state_timer >= 0.95:
+            self.fade_alpha = max(0.0, self.fade_alpha - dt_c * 220.0)
+            self.letter_slide_t = min(1.0, self.letter_slide_t + dt_c * 1.45)
+            if self.fade_alpha <= 0.0 and self.letter_slide_t >= 1.0:
                 self.state = "LETTER_WRITING"
                 self.state_timer = 0.0
 
         elif self.state == "LETTER_WRITING":
             self.fade_alpha = 0.0
-            self.gold_veil_alpha = 0.0
+            self.letter_slide_t = 1.0
             self.shown_chars = min(
                 float(self.letter_total_chars),
                 self.shown_chars + self.letter_write_speed * dt_c,
             )
             cur_int = int(self.shown_chars)
-            if cur_int - self._last_quill_char >= 22:
+            if cur_int - self._last_quill_char >= 24:
                 self._last_quill_char = cur_int
-                audio.play("ui_hover", volume_scale=0.26, cooldown_override=0.22)
+                audio.play("ui_hover", volume_scale=0.22, cooldown_override=0.24)
 
             if self.shown_chars >= self.letter_total_chars:
                 self.state = "LETTER_READY"
                 self.state_timer = 0.0
-                if not self.seal_stamped:
-                    self.seal_stamped = True
-                    self.seal_anim = 0.0
-                    audio.play("paper_grip", volume_scale=0.78)
+                audio.play("paper_grip", volume_scale=0.72)
 
         elif self.state == "LETTER_READY":
             self.fade_alpha = 0.0
-            self.seal_anim = min(1.0, self.seal_anim + dt_c * 3.4)
 
         elif self.state == "FADE_TO_GAME":
-            self.fade_alpha = min(255.0, self.fade_alpha + dt_c * 320.0)
+            self.fade_alpha = min(255.0, self.fade_alpha + dt_c * 300.0)
             if self.fade_alpha >= 255.0:
                 audio.set_bgm_duck(1.0)
                 return "DONE"
@@ -803,195 +662,76 @@ class PrologueCutscene:
         return None
 
     # -----------------------------------------------------------------------
-    # Rendering — Act I: Obsidian & Molten Gold Clock
+    # Rendering — Act I: Stationary Camera, Turning Skin-Horror Clock
     # -----------------------------------------------------------------------
 
     def _current_clock_state(self):
         if self.state in CLOCK_PHASE_DURATIONS:
             dur = CLOCK_PHASE_DURATIONS[self.state]
-            return compute_clock_state(self.state, self.state_timer / dur)
-        return compute_clock_state("CLOCK_TO_LETTER", 1.0)
-
-    def _draw_engraved_bg_arcs(self, screen, cam_x, cam_y, zoom):
-        """Subtle obsidian-gold celestial guide arcs framing the dark void around the clock."""
-        cx = int(WIDTH * 0.5 - cam_x * DIAL_BASE_DIAMETER * zoom * 0.35)
-        cy = int(HEIGHT * 0.5 - cam_y * DIAL_BASE_DIAMETER * zoom * 0.35)
-        for radius, col in ((420, (36, 26, 14)), (560, (28, 20, 12)), (710, (22, 16, 10))):
-            pygame.draw.circle(screen, col, (cx, cy), int(radius * (0.85 + 0.15 * zoom)), 1)
-
-    def _draw_clock_dial_cropped(self, screen, center_x, center_y, dial_px):
-        """Render only the on-screen region of the 1200x1200 clock dial at crisp zoom."""
-        src_w, src_h = self.clock_dial.get_size()
-        left = center_x - dial_px * 0.5
-        top = center_y - dial_px * 0.5
-
-        vis_x0 = max(0.0, left)
-        vis_y0 = max(0.0, top)
-        vis_x1 = min(float(WIDTH), left + dial_px)
-        vis_y1 = min(float(HEIGHT), top + dial_px)
-        if vis_x1 <= vis_x0 or vis_y1 <= vis_y0:
-            return
-
-        u0 = max(0, int(math.floor(((vis_x0 - left) / dial_px) * src_w)))
-        v0 = max(0, int(math.floor(((vis_y0 - top) / dial_px) * src_h)))
-        u1 = min(src_w, int(math.ceil(((vis_x1 - left) / dial_px) * src_w)))
-        v1 = min(src_h, int(math.ceil(((vis_y1 - top) / dial_px) * src_h)))
-        if u1 <= u0 or v1 <= v0:
-            return
-
-        dst_x = left + (u0 / src_w) * dial_px
-        dst_y = top + (v0 / src_h) * dial_px
-        dst_w = max(1, int(round(((u1 - u0) / src_w) * dial_px)))
-        dst_h = max(1, int(round(((v1 - v0) / src_h) * dial_px)))
-
-        sub = self.clock_dial.subsurface((u0, v0, u1 - u0, v1 - v0))
-        scaled = pygame.transform.smoothscale(sub, (dst_w, dst_h))
-        screen.blit(scaled, (int(round(dst_x)), int(round(dst_y))))
-
-    def _draw_gilded_clock_hand(self, screen, cx, cy, dial_px, angle_deg):
-        """Draw a sculpted two-tone molten-gold Gothic clock spear pointing at the active hour."""
-        rad = math.radians(angle_deg - 90.0)
-        ca, sa = math.cos(rad), math.sin(rad)
-        px, py = -sa, ca
-
-        # Hand extends gracefully from the center pivot to the inner bezel of the cardinal medallion
-        tip_len = dial_px * 0.148
-        tail_len = dial_px * 0.072
-        shoulder_len = dial_px * 0.042
-        half_w = max(3.0, dial_px * 0.013)
-        tail_w = max(2.0, dial_px * 0.008)
-
-        tip = (cx + ca * tip_len, cy + sa * tip_len)
-        tail = (cx - ca * tail_len, cy - sa * tail_len)
-        sh_l = (cx + ca * shoulder_len + px * half_w, cy + sa * shoulder_len + py * half_w)
-        sh_r = (cx + ca * shoulder_len - px * half_w, cy + sa * shoulder_len - py * half_w)
-        base_l = (cx - ca * (tail_len * 0.42) + px * tail_w, cy - sa * (tail_len * 0.42) + py * tail_w)
-        base_r = (cx - ca * (tail_len * 0.42) - px * tail_w, cy - sa * (tail_len * 0.42) - py * tail_w)
-
-        # Subtle dark drop shadow beneath the hand
-        sh_off = max(2, int(dial_px * 0.004))
-        shadow_pts = [(x + sh_off, y + sh_off) for (x, y) in (tail, base_l, sh_l, tip, sh_r, base_r)]
-        pygame.draw.polygon(screen, (6, 4, 8), shadow_pts)
-
-        # Two-tone engraved molten gold facets (bright half + burnished bronze half)
-        pygame.draw.polygon(screen, GOLD_BRIGHT, [tail, base_l, sh_l, tip])
-        pygame.draw.polygon(screen, GOLD_BRONZE, [tail, base_r, sh_r, tip])
-        pygame.draw.polygon(screen, (255, 240, 184), [tail, base_l, sh_l, tip, sh_r, base_r], max(1, int(dial_px * 0.0022)))
-
-        # Pierced ornate diamond ring near the spear tip
-        ring_r = max(3, int(dial_px * 0.014))
-        ring_cx = int(round(cx + ca * (tip_len * 0.72)))
-        ring_cy = int(round(cy + sa * (tip_len * 0.72)))
-        pygame.draw.circle(screen, OBSIDIAN_BG, (ring_cx, ring_cy), ring_r)
-        pygame.draw.circle(screen, GOLD_BRIGHT, (ring_cx, ring_cy), ring_r, max(2, int(dial_px * 0.003)))
-
-        # Central embossed gold pivot boss
-        boss_r = max(8, int(dial_px * 0.028))
-        pygame.draw.circle(screen, (28, 19, 10), (int(round(cx)), int(round(cy))), boss_r + 3)
-        pygame.draw.circle(screen, GOLD_MID, (int(round(cx)), int(round(cy))), boss_r)
-        pygame.draw.circle(screen, GOLD_BRIGHT, (int(round(cx)), int(round(cy))), max(4, int(boss_r * 0.62)), max(2, int(boss_r * 0.16)))
-        pygame.draw.circle(screen, OBSIDIAN_BG, (int(round(cx)), int(round(cy))), max(2, int(boss_r * 0.25)))
-
-    def _draw_eclipse_warp_fx(self, screen, warp_strength):
-        """Render soft obsidian shadow eclipse sweep & molten ember corona during 12 -> 3 warp."""
-        if warp_strength <= 0.02:
-            return
-        # Soft atmospheric darkening across the frame
-        dark = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-        dark.fill((8, 5, 10, int(min(130, warp_strength * 115))))
-        screen.blit(dark, (0, 0))
-
-        # Sweeping soft radial eclipse shadow & molten-ember aura crossing from XII toward III
-        sweep_x = int(WIDTH * (0.34 + 0.28 * warp_strength))
-        sweep_y = int(HEIGHT * (0.34 + 0.16 * warp_strength))
-        ember_sz = int(340 + 220 * warp_strength)
-        emb = pygame.transform.smoothscale(self.glow_ember, (ember_sz, ember_sz))
-        emb.set_alpha(int(min(220, warp_strength * 205)))
-        screen.blit(emb, emb.get_rect(center=(sweep_x, sweep_y)))
-
-        sh_sz = int(260 + 180 * warp_strength)
-        sh = pygame.transform.smoothscale(self.eclipse_shadow, (sh_sz, sh_sz))
-        sh.set_alpha(int(min(235, warp_strength * 225)))
-        screen.blit(sh, sh.get_rect(center=(sweep_x, sweep_y)))
+            return compute_turning_clock_state(self.state, self.state_timer / dur)
+        return compute_turning_clock_state("CLOCK_TO_LETTER", 1.0)
 
     def _draw_clock_act(self, screen):
         st = self._current_clock_state()
-        zoom = st["zoom"]
-        dial_px = DIAL_BASE_DIAMETER * zoom
+        screen.fill(INK_BG)
 
-        ox, oy = 0.0, 0.0
+        # Stationary camera micro-shake ONLY on Eclipse impact toll or subtle cog grind
+        ox, oy = 0, 0
         if self.shake_timer > 0.0:
-            amp = self.shake_strength * (self.shake_timer / 0.48)
-            ox = math.sin(self.time * 66.0) * amp
-            oy = math.cos(self.time * 58.0) * amp * 0.72
+            amp = self.shake_strength * (self.shake_timer / 0.52)
+            ox = int(math.sin(self.time * 58.0) * amp)
+            oy = int(math.cos(self.time * 50.0) * amp * 0.7)
 
-        if st["warp"] > 0.05:
-            ox += math.sin(self.time * 38.0) * 2.5 * st["warp"]
-            oy += math.cos(self.time * 31.0) * 2.0 * st["warp"]
+        # Soft ominous aura behind the stationary top zenith medallion position
+        spot = st["spotlight"]
+        if spot > 0.02:
+            pulse = 0.94 + math.sin(self.time * 2.4) * 0.06
+            glow_src = self.glow_bruise if st["active_hour"] == 1 else self.glow_ember
+            gs = pygame.transform.smoothscale(
+                glow_src,
+                (int(390 * pulse), int(390 * pulse)),
+            )
+            gs.set_alpha(int(255 * spot))
+            screen.blit(gs, gs.get_rect(center=(WHEEL_CENTER_X + ox, ZENITH_MEDALLION_Y + oy)))
 
-        center_x = WIDTH * 0.5 - st["cam_x"] * dial_px + ox
-        center_y = HEIGHT * 0.5 - st["cam_y"] * dial_px + oy
+        # Rotate the monstrous pixel-art skin-and-bone wheel around its STATIONARY center
+        # (pygame.transform.rotate keeps crisp nearest-neighbor Fear & Hunger pixels!)
+        rot_wheel = pygame.transform.rotate(self.clock_wheel, st["wheel_deg"])
+        w_rect = rot_wheel.get_rect(center=(WHEEL_CENTER_X + ox, WHEEL_CENTER_Y + oy))
+        screen.blit(rot_wheel, w_rect)
 
-        screen.fill(OBSIDIAN_BG)
-        self._draw_engraved_bg_arcs(screen, st["cam_x"], st["cam_y"], zoom)
+        # Soft abyssal eclipse shadow sweep while turning 12 (Sun) -> 3 (Eclipse)
+        warp = st["warp"]
+        if warp > 0.02:
+            dark = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+            dark.fill((8, 5, 7, int(min(135, warp * 120))))
+            screen.blit(dark, (0, 0))
 
-        # Ambient warm glow behind the active cardinal medallion
-        active_idx = st["active_hour"]
-        if 0 <= active_idx < len(CLOCK_HOURS):
-            ah = CLOCK_HOURS[active_idx]
-            ax = center_x + ah["pos"][0] * dial_px
-            ay = center_y + ah["pos"][1] * dial_px
-            pulse = 0.94 + math.sin(self.time * 3.2) * 0.06
-            glow_src = self.glow_ember if ah["id"] == "eclipse" else self.glow_gold
-            g_size = int(round(dial_px * 0.42 * pulse))
-            if g_size > 16:
-                gs = pygame.transform.smoothscale(glow_src, (g_size, g_size))
-                gs.set_alpha(int(255 * st["glow_strength"]))
-                screen.blit(gs, (int(round(ax - g_size * 0.5)), int(round(ay - g_size * 0.5))))
+            sweep_x = int(WHEEL_CENTER_X + (0.5 - warp) * 240)
+            sweep_y = int(ZENITH_MEDALLION_Y + 12)
+            emb_sz = int(340 + 180 * warp)
+            emb = pygame.transform.smoothscale(self.glow_bruise, (emb_sz, emb_sz))
+            emb.set_alpha(int(min(220, warp * 205)))
+            screen.blit(emb, emb.get_rect(center=(sweep_x, sweep_y)))
 
-        # 1. Engraved Obsidian & Molten Gold Astronomical Dial
-        self._draw_clock_dial_cropped(screen, center_x, center_y, dial_px)
+            sh_sz = int(280 + 160 * warp)
+            sh = pygame.transform.smoothscale(self.eclipse_shadow, (sh_sz, sh_sz))
+            sh.set_alpha(int(min(230, warp * 215)))
+            screen.blit(sh, sh.get_rect(center=(sweep_x, sweep_y)))
 
-        # 2. Four High-Res Woodcut Medallions inlaid at XII, III, VI, IX
-        med_px = max(12, int(round(MEDALLION_DIAM_NORM * dial_px)))
-        for idx, hour in enumerate(CLOCK_HOURS):
-            mx = center_x + hour["pos"][0] * dial_px
-            my = center_y + hour["pos"][1] * dial_px
-            if mx + med_px < 0 or mx - med_px > WIDTH or my + med_px < 0 or my - med_px > HEIGHT:
-                continue
-            med_src = self.medallions[hour["id"]]
-            ms = pygame.transform.smoothscale(med_src, (med_px, med_px))
-            # Softly dim inactive medallions to burnished bronze when zoomed onto another hour
-            if active_idx >= 0 and idx != active_idx and zoom > 1.25:
-                dim = pygame.Surface((med_px, med_px), pygame.SRCALPHA)
-                dim.fill((118, 102, 82, 255))
-                ms.blit(dim, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
-            screen.blit(ms, ms.get_rect(center=(int(round(mx)), int(round(my)))))
+        # Stationary carved bone zenith pointer at top center (ticks slightly when wheel turns)
+        ptr_tick = int(math.sin(self.time * 14.0) * 2.0) if st["turning"] else 0
+        ptr_rect = self.bone_pointer.get_rect(midtop=(WHEEL_CENTER_X + ox, POINTER_TOP_Y + ptr_tick + oy))
+        screen.blit(self.bone_pointer, ptr_rect)
 
-            # Molten gold pulse ring on active medallion
-            if idx == active_idx and st["glow_strength"] > 0.35:
-                ring_col = (232, 112, 54) if hour["id"] == "eclipse" else GOLD_BRIGHT
-                ring_r = int(round(med_px * 0.505))
-                ring_surf = pygame.Surface((ring_r * 2 + 12, ring_r * 2 + 12), pygame.SRCALPHA)
-                rc = ring_r + 6
-                alpha = int(110 + 75 * math.sin(self.time * 3.8))
-                pygame.draw.circle(ring_surf, (*ring_col, max(0, min(255, alpha))), (rc, rc), ring_r, 3)
-                screen.blit(ring_surf, ring_surf.get_rect(center=(int(round(mx)), int(round(my)))))
-
-        # 3. Sculpted Animated Gilded Clock Hand
-        self._draw_gilded_clock_hand(screen, center_x, center_y, dial_px, st["hand_deg"])
-
-        # 4. Eclipse Warp Effects (12 -> 3)
-        self._draw_eclipse_warp_fx(screen, st["warp"])
-
-        # 5. Atmospheric Molten-Gold Dust / Ember Motes
-        mote_col = CLOCK_HOURS[active_idx]["mote_rgb"] if 0 <= active_idx < len(CLOCK_HOURS) else GOLD_MID
+        # Drifting dark-fantasy ash / ember motes
+        mote_base = (196, 98, 62) if st["active_hour"] == 1 else (216, 186, 134)
         for m in self.motes:
-            twinkle = 0.55 + 0.45 * math.sin(self.time * 2.6 + m["phase"])
+            tw = 0.55 + 0.45 * math.sin(self.time * 2.2 + m["phase"])
             col = (
-                int(mote_col[0] * twinkle),
-                int(mote_col[1] * twinkle),
-                int(mote_col[2] * twinkle),
+                max(0, min(255, int(mote_base[0] * tw))),
+                max(0, min(255, int(mote_base[1] * tw))),
+                max(0, min(255, int(mote_base[2] * tw))),
             )
             pygame.draw.rect(screen, col, (int(m["x"]), int(m["y"]), m["size"], m["size"]))
 
@@ -1003,88 +743,59 @@ class PrologueCutscene:
             screen.blit(fl, (0, 0))
 
     # -----------------------------------------------------------------------
-    # Rendering — Act II: Fullscreen Illuminated Medieval Letter
+    # Rendering — Act II: Fullscreen Pixel-Art Letter (Lady's Note Style)
     # -----------------------------------------------------------------------
 
-    def _draw_illuminated_dropcap(self, screen, x, y, size, alpha=255):
-        """Draw an ornate vermilion-and-molten-gold illuminated drop-cap box."""
-        box = pygame.Surface((size, size), pygame.SRCALPHA)
-        # Outer obsidian outline & antique gold double border
-        pygame.draw.rect(box, (28, 16, 12, alpha), (0, 0, size, size), border_radius=4)
-        pygame.draw.rect(box, (*PARCHMENT_CRIMSON, alpha), (3, 3, size - 6, size - 6), border_radius=3)
-        pygame.draw.rect(box, (*GOLD_MID, alpha), (3, 3, size - 6, size - 6), width=3, border_radius=3)
-        pygame.draw.rect(box, (*GOLD_BRIGHT, alpha), (8, 8, size - 16, size - 16), width=1, border_radius=2)
+    def _draw_pixel_dropcap(self, screen, x, y, size):
+        """Crisp pixel-art illuminated initial box matching Lady's note parchment palette."""
+        # Outer dark ink pixel frame & crimson wax fill
+        pygame.draw.rect(screen, (32, 22, 16), (x, y, size, size))
+        pygame.draw.rect(screen, (148, 36, 28), (x + 4, y + 4, size - 8, size - 8))
+        pygame.draw.rect(screen, (212, 190, 150), (x + 8, y + 8, size - 16, size - 16), width=2)
+        # Pixel corner dots
+        for cx, cy in ((x + 12, y + 12), (x + size - 16, y + 12), (x + 12, y + size - 16), (x + size - 16, y + size - 16)):
+            pygame.draw.rect(screen, (244, 232, 202), (cx, cy, 4, 4))
 
-        # Subtle corner gilded filigree dots
-        for cx, cy in ((14, 14), (size - 14, 14), (14, size - 14), (size - 14, size - 14)):
-            pygame.draw.circle(box, (*GOLD_BRIGHT, alpha), (cx, cy), 3)
-
-        # Embossed molten-gold serif initial
-        ch_sh = self.dropcap_font.render(LETTER_DROP_CAP, True, (42, 14, 10))
-        ch = self.dropcap_font.render(LETTER_DROP_CAP, True, (252, 224, 138))
-        ch_sh.set_alpha(alpha)
-        ch.set_alpha(alpha)
-        tx = (size - ch.get_width()) // 2
-        ty = (size - ch.get_height()) // 2 + 1
-        box.blit(ch_sh, (tx + 2, ty + 3))
-        box.blit(ch, (tx, ty))
-        screen.blit(box, (x, y))
-
-    def _draw_wax_seal(self, screen, cx, cy, anim):
-        """Draw a sculpted crimson wax seal with a tiny embossed gold hand emblem."""
-        if anim <= 0.01:
-            return
-        scale = 1.32 - 0.32 * ease_out_cubic(anim)
-        alpha = int(min(255, anim * 340))
-        rad = int(round(30 * scale))
-        surf_sz = rad * 2 + 18
-        sc = surf_sz // 2
-        seal = pygame.Surface((surf_sz, surf_sz), pygame.SRCALPHA)
-
-        # Soft drop shadow on parchment
-        pygame.draw.circle(seal, (48, 28, 16, int(alpha * 0.45)), (sc + 3, sc + 4), rad + 1)
-
-        # Slightly irregular wax rim scallops
-        for i in range(12):
-            ang = i * math.tau / 12.0
-            sx = sc + int(math.cos(ang) * (rad * 0.88))
-            sy = sc + int(math.sin(ang) * (rad * 0.88))
-            pygame.draw.circle(seal, (118, 26, 22, alpha), (sx, sy), max(4, int(rad * 0.24)))
-
-        # Main crimson wax disc & pressed inner well
-        pygame.draw.circle(seal, (148, 34, 28, alpha), (sc, sc), rad)
-        pygame.draw.circle(seal, (104, 20, 18, alpha), (sc, sc), int(rad * 0.78), 3)
-        pygame.draw.circle(seal, (176, 52, 42, alpha), (sc - 3, sc - 3), int(rad * 0.68), 1)
-
-        # Subtle gilded embossed emblem in center
-        if self.hand_icon_small is not None:
-            icon_sz = max(12, int(round(24 * scale)))
-            ico = pygame.transform.smoothscale(self.hand_icon_small, (icon_sz, icon_sz)).copy()
-            # Tint golden-crimson embossed relief
-            ico.fill((236, 188, 102, 255), special_flags=pygame.BLEND_RGBA_MULT)
-            ico.set_alpha(int(alpha * 0.92))
-            seal.blit(ico, ico.get_rect(center=(sc, sc)))
-        else:
-            pygame.draw.circle(seal, (*GOLD_BRIGHT, alpha), (sc, sc), int(rad * 0.35), 2)
-
-        screen.blit(seal, seal.get_rect(center=(cx, cy)))
+        sh = self.dropcap_font.render(LETTER_DROP_CAP, True, (58, 16, 14))
+        ch = self.dropcap_font.render(LETTER_DROP_CAP, True, (248, 238, 212))
+        tx = x + (size - ch.get_width()) // 2
+        ty = y + (size - ch.get_height()) // 2 + 2
+        screen.blit(sh, (tx + 2, ty + 2))
+        screen.blit(ch, (tx, ty))
 
     def _draw_letter_act(self, screen):
-        screen.blit(self.parchment_bg, (0, 0))
+        # Dark vintage wooden table desk backdrop behind the deckled parchment edges
+        screen.fill((16, 11, 10))
 
-        # Soft warm candle-like ambient vignette around the parchment edges
-        soft_vig = self.vignette.copy()
-        soft_vig.set_alpha(72)
-        screen.blit(soft_vig, (0, 0))
+        eased = ease_out_cubic(self.letter_slide_t)
+        offset_y = int((1.0 - eased) * 28.0)
+        sway_y = int(math.sin(self.time * 1.6) * 1.5) if self.state == "LETTER_READY" else 0
+        px = self.parch_x
+        py = self.parch_y + offset_y + sway_y
+
+        # Subtle drop shadow beneath the deckled pixel parchment
+        shad = pygame.Surface((1228, 684), pygame.SRCALPHA)
+        pygame.draw.rect(shad, (6, 4, 5, 165), (0, 0, 1228, 684), border_radius=4)
+        screen.blit(shad, (px + 4, py + 6))
+
+        # Fullscreen 4x pixel-art folded parchment (matching Lady's note)
+        screen.blit(self.parchment_surf, (px, py))
+
+        # Formal vintage deed header (matching Lady's note top styling!)
+        tag = self.small_font.render("CHRONICLE  -  AFTER THE ECLIPSE", True, NOTE_INK_SOFT)
+        screen.blit(tag, (px + 206, py + 58))
+
+        title = self.header_font.render("A REMNANT'S ACCOUNT", True, NOTE_INK_DARK)
+        screen.blit(title, (px + (1216 - title.get_width()) // 2, py + 88))
+        pygame.draw.line(screen, NOTE_RULE_COL, (px + 86, py + 128), (px + 1216 - 86, py + 128), 2)
 
         ox = self.letter_origin_x
-        oy = self.letter_origin_y
+        oy = self.letter_origin_y + offset_y + sway_y
 
-        # Ornate illuminated drop-cap appears cleanly as the parchment settles
-        drop_alpha = 255 if self.state != "LETTER_FADE_IN" else int(255 * clamp01(1.0 - self.gold_veil_alpha / 255.0))
-        self._draw_illuminated_dropcap(screen, ox, oy + 4, self.dropcap_size, alpha=drop_alpha)
+        # Pixel illuminated drop-cap 'A'
+        self._draw_pixel_dropcap(screen, ox, oy + 4, self.dropcap_size)
 
-        # Slow medieval ink calligraphy reveal with subtle fresh-ink drying fade
+        # Slow pixel-font writing reveal
         shown = self.shown_chars
         for item in self.letter_items:
             kind = item["kind"]
@@ -1092,65 +803,44 @@ class PrologueCutscene:
 
             if kind == "divider":
                 if shown >= item["char_start"] and item["char_start"] > 0:
-                    div_alpha = int(min(185, (shown - item["char_start"] + 1.0) * 32.0))
                     mid_x = ox + self.letter_width // 2
-                    div_s = pygame.Surface((260, 16), pygame.SRCALPHA)
-                    pygame.draw.line(div_s, (*PARCHMENT_INK_MUTED, div_alpha), (12, 8), (112, 8), 1)
-                    pygame.draw.line(div_s, (*PARCHMENT_INK_MUTED, div_alpha), (148, 8), (248, 8), 1)
-                    # Small gilded diamond ornament in the center
-                    pts = [(130, 3), (136, 8), (130, 13), (124, 8)]
-                    pygame.draw.polygon(div_s, (*GOLD_MID, div_alpha), pts)
-                    pygame.draw.polygon(div_s, (*PARCHMENT_INK_MUTED, div_alpha), pts, 1)
-                    screen.blit(div_s, (mid_x - 130, iy - 8))
+                    pygame.draw.line(screen, NOTE_RULE_COL, (mid_x - 140, iy), (mid_x - 16, iy), 2)
+                    pygame.draw.line(screen, NOTE_RULE_COL, (mid_x + 16, iy), (mid_x + 140, iy), 2)
+                    # Crisp pixel diamond ornament
+                    pygame.draw.rect(screen, NOTE_INK_SOFT, (mid_x - 4, iy - 4, 8, 8))
+                    pygame.draw.rect(screen, (232, 214, 178), (mid_x - 2, iy - 2, 4, 4))
                 continue
 
             if shown <= item["char_start"]:
                 continue
 
-            font = self.emphasis_font if kind == "emphasis" else self.letter_font
-            ink_col = PARCHMENT_CRIMSON if kind == "emphasis" else PARCHMENT_INK
+            font = self.emphasis_font if kind == "emphasis" else self.body_font
+            ink_col = NOTE_INK_CRIMSON if kind == "emphasis" else NOTE_INK_MID
             text = item["text"]
             local_shown = min(float(len(text)), shown - item["char_start"])
-            full_count = int(local_shown)
+            vis_count = int(local_shown)
 
-            # Solid settled portion of the line
-            settled_n = max(0, full_count - 4) if local_shown < len(text) else len(text)
             lx = ox + item["x"]
-            if kind == "emphasis":
-                # Clean left-indented dramatic signature line well clear of the wax seal
-                lx = ox + 12
-
-            if settled_n > 0:
-                surf = font.render(text[:settled_n], True, ink_col)
+            if vis_count > 0:
+                surf = font.render(text[:vis_count], True, ink_col)
                 screen.blit(surf, (lx, iy))
 
-            # Freshly inked trailing characters smoothly darkening into the parchment
-            if settled_n < len(text) and full_count > settled_n:
-                cursor_x = lx + (font.size(text[:settled_n])[0] if settled_n > 0 else 0)
-                for ci in range(settled_n, min(len(text), full_count + 1)):
-                    ch = text[ci]
-                    frac = clamp01(local_shown - ci)
-                    if frac <= 0.01:
-                        continue
-                    ch_surf = font.render(ch, True, ink_col)
-                    ch_surf.set_alpha(int(55 + 200 * ease_out_cubic(frac)))
-                    screen.blit(ch_surf, (cursor_x, iy))
-                    cursor_x += ch_surf.get_width()
+            # Subtle fading newest ink character
+            if vis_count < len(text) and local_shown - vis_count > 0.05:
+                ch_surf = font.render(text[vis_count], True, ink_col)
+                ch_surf.set_alpha(int(65 + 190 * (local_shown - vis_count)))
+                cx = lx + (font.size(text[:vis_count])[0] if vis_count > 0 else 0)
+                screen.blit(ch_surf, (cx, iy))
 
-        # Crimson wax seal & gentle click prompt seated cleanly inside the parchment margins
+        # Bottom-right prompt tucked cleanly beside the pixel red wax seal
         if self.state == "LETTER_READY":
-            seal_x = ox + self.letter_width - 52
-            seal_y = min(546, oy + self.letter_total_h - 6)
-            self._draw_wax_seal(screen, seal_x, seal_y, self.seal_anim)
-
-            if self.seal_anim >= 0.65:
-                pulse = 135 + int(math.sin(self.time * 4.0) * 75)
-                prompt = self.prompt_font.render("[ Click / Space to Begin ]", True, PARCHMENT_INK_MUTED)
-                prompt.set_alpha(max(45, min(255, pulse)))
-                screen.blit(prompt, (seal_x - prompt.get_width() - 46, seal_y - prompt.get_height() // 2))
+            pulse = 165 + int(math.sin(self.time * 4.2) * 75)
+            prompt = self.small_font.render("[ CLICK / SPACE TO BEGIN ]", True, NOTE_INK_MID)
+            prompt.set_alpha(max(75, min(255, pulse)))
+            screen.blit(prompt, (px + 1216 - 196 - prompt.get_width(), py + 672 - 110))
 
     # -----------------------------------------------------------------------
-    # Shared Chrome & Master Draw
+    # Shared Skip Badge & Master Draw
     # -----------------------------------------------------------------------
 
     def _draw_skip_button(self, screen):
@@ -1161,17 +851,17 @@ class PrologueCutscene:
 
         surf = pygame.Surface((rect.w, rect.h), pygame.SRCALPHA)
         if is_letter:
-            bg = (58, 36, 22, 225) if self.skip_hovered else (36, 22, 14, 185)
-            border = GOLD_BRIGHT if self.skip_hovered else GOLD_MID
-            txt_col = GOLD_BRIGHT if self.skip_hovered else (244, 228, 196)
+            bg = (58, 36, 22, 225) if self.skip_hovered else (36, 22, 14, 195)
+            border = (216, 196, 154) if self.skip_hovered else (158, 126, 86)
+            txt_col = (248, 238, 212) if self.skip_hovered else (232, 214, 178)
         else:
-            bg = (34, 26, 16, 215) if self.skip_hovered else (14, 11, 14, 140)
-            border = GOLD_BRIGHT if self.skip_hovered else (128, 96, 44)
-            txt_col = GOLD_BRIGHT if self.skip_hovered else (196, 164, 102)
+            bg = (42, 16, 26, 215) if self.skip_hovered else (16, 10, 12, 145)
+            border = EMBER_GOLD if self.skip_hovered else (118, 96, 78)
+            txt_col = (242, 230, 198) if self.skip_hovered else (184, 154, 112)
 
-        pygame.draw.rect(surf, bg, (0, 0, rect.w, rect.h), border_radius=5)
+        pygame.draw.rect(surf, bg, (0, 0, rect.w, rect.h), border_radius=4)
         screen.blit(surf, rect.topleft)
-        pygame.draw.rect(screen, border, rect, width=1 if not self.skip_hovered else 2, border_radius=5)
+        pygame.draw.rect(screen, border, rect, width=1 if not self.skip_hovered else 2, border_radius=4)
 
         lbl = self.small_font.render("SKIP  [ESC]", True, txt_col)
         screen.blit(lbl, (rect.centerx - lbl.get_width() // 2, rect.centery - lbl.get_height() // 2 + 1))
@@ -1185,19 +875,14 @@ class PrologueCutscene:
         elif self.state in ("LETTER_FADE_IN", "LETTER_WRITING", "LETTER_READY"):
             self._draw_letter_act(screen)
         elif self.state == "FADE_TO_GAME":
-            if self.shown_chars > 0.0 or self.seal_stamped:
+            if self.shown_chars > 0.0 or self.letter_slide_t > 0.0:
                 self._draw_letter_act(screen)
             else:
                 self._draw_clock_act(screen)
-
-        if self.gold_veil_alpha > 1.0:
-            veil = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-            veil.fill((232, 204, 146, int(min(255.0, self.gold_veil_alpha))))
-            screen.blit(veil, (0, 0))
 
         self._draw_skip_button(screen)
 
         if self.fade_alpha > 1.0:
             fade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-            fade.fill((*OBSIDIAN_BG, int(min(255.0, self.fade_alpha))))
+            fade.fill((*INK_BG, int(min(255.0, self.fade_alpha))))
             screen.blit(fade, (0, 0))
